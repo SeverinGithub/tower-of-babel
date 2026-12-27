@@ -1,12 +1,12 @@
 import { generateBlueprint, TOWER, towerDistance } from './blueprint';
-import { canBuildAt } from './commands';
+import { canBuildAt, isFixed } from './commands';
 import { emptyGame, newMachine, newPlayer, type Game, type Machine, type Player, type Stats } from './state';
 import { BENCH_SPOT, type UpgradeKind } from '../data/balance';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
-interface SaveV6 {
-  version: 6;
+interface SaveV7 {
+  version: 7;
   seed: number; time: number; shekel: number;
   /** Fertige Schichten und die Blöcke der angefangenen. */
   layers: number; active: number[];
@@ -24,7 +24,7 @@ export function serialize(g: Game): string {
   const start = tower.blueprint.layerStart[tower.activeLayer];
   const active: number[] = [];
   for (let i = 0; i < tower.layerSize(tower.activeLayer); i++) if (tower.placed[start + i]) active.push(i);
-  const save: SaveV6 = {
+  const save: SaveV7 = {
     version: SAVE_VERSION, seed: g.seed, time: g.time, shekel: g.shekel,
     layers: tower.activeLayer, active, players: g.players, upgrades: g.upgrades,
     machines: g.machines, nextId: g.nextId, star: g.star, stats: g.stats, finishedAt: g.finishedAt,
@@ -35,7 +35,7 @@ export function serialize(g: Game): string {
 /** Blöcke pro Schicht im runden Alpha-Turm, den Version 1 noch kannte. */
 const ALPHA_LAYERS = [438, 410, 383, 358, 334, 312, 287, 266, 244, 224, 203, 186, 168, 153, 134, 120, 106, 92, 81, 69, 61, 51, 43, 35, 28, 22, 17, 12, 9, 6, 3, 2];
 
-type OldSave = Omit<SaveV6, 'version'> & { version: number };
+type OldSave = Omit<SaveV7, 'version'> & { version: number };
 
 /** Version 1 → 2: neuer Turm, in dem schon gleich viele Blöcke stehen. */
 function migrateV1(s: OldSave): OldSave {
@@ -70,8 +70,13 @@ function migrateV3(s: OldSave): OldSave {
   return { ...s, version: 4, players };
 }
 
-/** Version 5 → 6: Eine Hantelbank steht fest am Start. Ist ihr Platz verbaut, kommt sie auf den nächsten freien. */
-function addBench(g: Game) {
+/**
+ * Version 5 → 6: Eine Hantelbank steht fest am Start. Version 6 → 7: Sie steht auf der anderen Seite.
+ * Ist ihr Platz verbaut, kommt sie auf den nächsten freien.
+ */
+function placeBench(g: Game) {
+  const id = g.machines.find(isFixed)?.id ?? g.nextId++;
+  g.machines = g.machines.filter((m) => !isFixed(m));
   let { x, z } = BENCH_SPOT;
   search: for (let r = 0; r <= 40; r++) {
     for (let i = 0; i < Math.max(1, r * 6); i++) {
@@ -80,7 +85,7 @@ function addBench(g: Game) {
       if (canBuildAt(g, 'bench', tx, tz)) { x = tx; z = tz; break search; }
     }
   }
-  g.machines.push(newMachine(g.nextId++, 'bench', x, z, BENCH_SPOT.rot, 0));
+  g.machines.push(newMachine(id, 'bench', x, z, BENCH_SPOT.rot, 0));
 }
 
 /** Lädt einen Spielstand und hebt ältere Versionen an. */
@@ -90,10 +95,10 @@ export function deserialize(text: string): Game {
   if (old.version === 2) old = migrateV2(old);
   if (old.version === 3) old = migrateV3(old);
   if (old.version === 4) old = { ...old, version: 5 }; // Bänder sind neu, sonst bleibt alles gleich
-  const needsBench = old.version === 5; // braucht den fertigen Turm, deshalb erst unten
-  if (needsBench) old = { ...old, version: 6 };
+  const movesBench = old.version === 5 || old.version === 6; // braucht den fertigen Turm, deshalb erst unten
+  if (movesBench) old = { ...old, version: 7 };
   if (old.version !== SAVE_VERSION) throw new Error(`Unbekannte Version des Spielstands: ${old.version}`);
-  const s = old as SaveV6;
+  const s = old as SaveV7;
   const g = emptyGame(s.seed);
   const { layerStart } = g.tower.blueprint;
   for (let id = 0; id < layerStart[s.layers]; id++) g.tower.place(id);
@@ -102,6 +107,6 @@ export function deserialize(text: string): Game {
     time: s.time, shekel: s.shekel, players: s.players, upgrades: s.upgrades,
     machines: s.machines, nextId: s.nextId, star: s.star, stats: s.stats, finishedAt: s.finishedAt,
   });
-  if (needsBench) addBench(g);
+  if (movesBench) placeBench(g);
   return g;
 }

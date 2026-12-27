@@ -22,6 +22,7 @@ Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse
 | Rechtsklick halten | Form trocken pusten |
 | Q | Baumenü |
 | R, Rechtsklick | beim Bauen: drehen, abbrechen |
+| Linksklick, Leertaste, Rechtsklick | Hantelbank: hinsetzen, Hantel drücken, aufstehen |
 | X | angesehene Maschine abreißen, halber Preis zurück |
 | B halten | ganzen Turm als Geisterbild zeigen |
 | Esc | Pause, Einstellungen, zurück ins Hauptmenü |

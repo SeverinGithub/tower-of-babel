@@ -58,7 +58,7 @@ export const t = {
     noSpot: 'Alle Plätze der Schicht sind belegt',
   },
   training: {
-    title: 'Hanteltraining', keys: '<kbd>Linksklick</kbd> wenn die Nadel im Gold ist · <kbd>Leertaste</kbd> ablegen',
+    title: 'Hanteltraining', keys: '<kbd>Leertaste</kbd> wenn die Nadel im Gold ist · <kbd>Rechtsklick</kbd> aufstehen',
     combo: (n: number) => `Combo ×${n}`,
     factor: (n: number) => `×${n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} XP`,
     level: (level: number, xp: number, of: number) => `Kraft ${level} · ${xp} / ${of} XP`,
@@ -85,8 +85,8 @@ export const t = {
     earned: 'Schekel verdient', stars: 'Sternziegel', go: 'Oben umsehen',
   },
   keys: [
-    ['WASD', 'laufen'], ['Shift', 'rennen'], ['Leertaste', 'springen'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
-    ['Rechtsklick', 'trocken pusten'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'], ['Esc', 'Pause'],
+    ['WASD', 'laufen'], ['Shift', 'rennen'], ['Leertaste', 'springen, Hantel drücken'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
+    ['Rechtsklick', 'trocken pusten, von der Hantelbank aufstehen'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'], ['Esc', 'Pause'],
   ],
 };
 

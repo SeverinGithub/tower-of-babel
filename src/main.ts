@@ -180,7 +180,7 @@ let cooldown = 0;
 let finishTime = 0;
 /** Bank, auf der die Kamera sitzt, und wie weit sie dort angekommen ist (0 bis 1). */
 let seatAt: Machine | null = null, seat = 0;
-/** Die Leertaste legt die Hantel ab und soll danach nicht auch noch springen. */
+/** Die Leertaste drückt die Hantel und soll nach dem letzten Zug nicht auch noch springen. */
 let spaceUsed = false;
 let lookSpeed = Number(localStorage.getItem(LOOK_KEY) ?? 1);
 
@@ -270,8 +270,10 @@ function act(aim: Aim, dt: number) {
 }
 
 function actTraining() {
-  if (controls.hit('Space')) { spaceUsed = true; run({ type: 'stopTraining', playerId: player.id }); return; }
-  if (controls.hit('Left') && player.lift!.rest === 0) run({ type: 'lift', playerId: player.id, pos: player.lift!.pos });
+  if (controls.hit('Right')) { run({ type: 'stopTraining', playerId: player.id }); return; }
+  if (!controls.hit('Space')) return;
+  spaceUsed = true;
+  run({ type: 'lift', playerId: player.id, pos: player.lift!.pos });
 }
 
 function actBelt(eye: THREE.Vector3) {

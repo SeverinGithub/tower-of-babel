@@ -68,8 +68,8 @@ export const BELT = {
   lookAhead: 40,
 } as const;
 
-/** Fester Platz der Hantelbank neben den ersten Formen, vom Startpunkt aus im Blick. */
-export const BENCH_SPOT = { x: -5.8, z: 27.5, rot: Math.PI * 0.8 };
+/** Fester Platz der Hantelbank neben den ersten Formen: rechts, wenn man vom Fluss zum Turm schaut. */
+export const BENCH_SPOT = { x: 5.8, z: 27.5, rot: -Math.PI * 0.8 };
 
 /** Hantelbank. Längen auf der Leiste gehen von 0 bis 1, `perfect` und `good` sind der erlaubte Abstand zur Mitte. */
 export const TRAINING = {
@@ -82,7 +82,8 @@ export const TRAINING = {
   /** Leistenlängen pro Sekunde. Mit jeder Combo wird die Nadel schneller. */
   needle: 0.7, needlePerCombo: 0.04, maxNeedle: 1.5,
   factorPerCombo: 0.1, maxFactor: 2,
-  rest: 0.55, missRest: 0.9, slack: 0.3,
+  /** So lange bewegt sich die Hantel nach einem Zug. Nur fürs Auge, der nächste Zug geht sofort. */
+  rest: 0.35, missRest: 0.5,
 } as const;
 
 export const STAR = { every: 200, duration: 90, factor: 30 };

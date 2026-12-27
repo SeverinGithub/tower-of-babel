@@ -26,7 +26,7 @@ export interface Lift {
   /** Nummer des Zugs auf dieser Bank. */
   rep: number;
   combo: number;
-  /** Restzeit der laufenden Wiederholung. */
+  /** Restzeit der Hantelbewegung, nur für die Anzeige. */
   rest: number;
   last: LiftQuality | null;
 }

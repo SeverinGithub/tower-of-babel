@@ -194,12 +194,10 @@ describe('Hantelbank', () => {
     Object.assign(p, { x: 6, z: 22 });
     return { g, p, machineId, start: () => execute(g, { type: 'startTraining', playerId: 'p1', machineId }) };
   };
-  /** Ein Zug mit der Nadel im Abstand `off` zur Mitte, danach die Pause abwarten. */
+  /** Ein Zug mit der Nadel im Abstand `off` zur Mitte. */
   const pull = (g: Game, off: number) => {
     const p = g.players.p1;
-    const ok = execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target + off });
-    updateLift(p, 1);
-    return ok;
+    return execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target + off });
   };
 
   it('gibt mit wachsender Combo mehr XP und setzt sie bei einem Fehler zurück', () => {
@@ -212,11 +210,17 @@ describe('Hantelbank', () => {
     expect([p.lift!.combo, p.training.xp]).toEqual([0, 35]);
   });
 
-  it('lässt während einer Wiederholung keinen zweiten Zug zu', () => {
+  it('lässt den nächsten Zug sofort zu, mit neuem Feld und laufender Nadel', () => {
     const { g, p, start } = gym();
     start();
-    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(true);
-    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(false);
+    for (const off of [0, 0.2, 0]) {
+      const { target } = p.lift!;
+      expect(pull(g, off)).toBe(true);
+      expect(p.lift!.target).not.toBe(target);
+      const { pos } = p.lift!;
+      updateLift(p, 0.01);
+      expect(p.lift!.pos).not.toBe(pos);
+    }
   });
 
   it('hält die Nadel auf der Leiste', () => {
@@ -411,6 +415,14 @@ describe('Spielstand', () => {
       expect(new Set(g.machines.map((m) => m.id)).size).toBe(g.machines.length);
       expect(deserialize(serialize(g)).machines.length).toBe(g.machines.length);
     }
+  });
+
+  it('rückt in Version 6 die feste Hantelbank auf die andere Seite', () => {
+    const a = newGame(), bench = a.machines.find((m) => m.kind === 'bench')!;
+    bench.x = -5.8;
+    const g = deserialize(JSON.stringify({ ...JSON.parse(serialize(a)), version: 6 }));
+    expect(g.machines.filter((m) => m.kind === 'bench').map((m) => [m.id, m.x, m.z])).toEqual([[bench.id, BENCH_SPOT.x, BENCH_SPOT.z]]);
+    expect(g.nextId).toBe(a.nextId);
   });
 
   it('ist nach Speichern und Laden derselbe und läuft gleich weiter', () => {

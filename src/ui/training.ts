@@ -45,7 +45,6 @@ export class TrainingPanel {
     if (!l) { this.set('result', ''); return; }
     this.set('combo', l.combo > 0 ? t.training.combo(l.combo) : t.training.title);
     this.set('factor', t.training.factor(comboFactor(l.combo)));
-    this.parts.track.classList.toggle('resting', l.rest > 0);
     this.zone('good', l.target, TRAINING.good);
     this.zone('perfect', l.target, TRAINING.perfect);
     this.parts.needle.style.left = percent(l.pos);

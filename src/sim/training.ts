@@ -30,26 +30,19 @@ export function liftQuality(l: Lift): LiftQuality {
 export function updateLift(p: Player, dt: number) {
   const l = p.lift;
   if (!l) return;
-  if (l.rest > 0) {
-    l.rest = Math.max(0, l.rest - dt);
-    if (l.rest === 0) l.target = targetFor(l.machineId, l.rep);
-    return;
-  }
+  l.rest = Math.max(0, l.rest - dt);
   l.pos += l.dir * needleSpeed(l.combo) * dt;
   if (l.pos > 1) { l.pos = 2 - l.pos; l.dir = -1; }
   if (l.pos < 0) { l.pos = -l.pos; l.dir = 1; }
 }
 
-/**
- * Ein Zug an der Hantel: verbucht Combo, XP und Stufe. `pos` ist die Nadel, wie der Spieler sie sah.
- * Übers Netz kann ein Zug etwas zu früh ankommen, deshalb die kleine Nachsicht bei der Pause.
- */
+/** Ein Zug an der Hantel: verbucht Combo, XP und Stufe. `pos` ist die Nadel, wie der Spieler sie sah. */
 export function lift(g: Game, p: Player, pos: number): boolean {
   const l = p.lift;
-  if (!l || l.rest > TRAINING.slack) return false;
-  l.target = targetFor(l.machineId, l.rep++);
+  if (!l) return false;
   l.pos = pos;
   const quality = liftQuality(l);
+  l.target = targetFor(l.machineId, ++l.rep);
   l.combo = quality === 'miss' ? 0 : l.combo + 1;
   l.last = quality;
   l.rest = quality === 'miss' ? TRAINING.missRest : TRAINING.rest;

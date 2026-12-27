@@ -8,7 +8,6 @@
 .t-track .good { background: #a8682a; border-radius: 3px; }
 .t-track .perfect { background: var(--gold); border-radius: 2px; }
 .t-track .needle { top: -6px; bottom: -6px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / .5); }
-.t-track.resting .good, .t-track.resting .perfect { opacity: .45; }
 .t-box footer { display: flex; gap: 12px; align-items: center; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .t-box footer .bar { flex: 1; margin: 0; }
 .t-result { height: 40px; font-size: 28px; font-weight: 800; text-shadow: 0 2px 4px rgb(0 0 0 / .7); opacity: 0; }
