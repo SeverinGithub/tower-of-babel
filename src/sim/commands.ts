@@ -89,7 +89,7 @@ export function execute(g: Game, c: Command): boolean {
       if (!atClay(p.z + PLAYER.reach) || p.bricks > 0 || p.clay >= clayLimit(g)) return false;
       p.clay = Math.min(clayLimit(g), p.clay + (g.upgrades.bowl ? CLAY.bigScoop : 1));
       g.stats.scoops++;
-      g.events.push({ type: 'scoop', x: p.x, z: p.z });
+      g.events.push({ type: 'scoop', x: p.x - Math.sin(p.yaw), z: p.z - Math.cos(p.yaw) * 1.2, by: p.id });
       return true;
     }
     case 'fillMold': {
@@ -99,7 +99,7 @@ export function execute(g: Game, c: Command): boolean {
       p.clay -= amount;
       machine.clay += amount;
       if (machine.clay === CLAY.perMold) g.stats.filled++;
-      g.events.push({ type: 'fill', x: machine.x, z: machine.z });
+      g.events.push({ type: 'fill', x: machine.x, z: machine.z, by: p.id });
       return true;
     }
     case 'blow': {
@@ -115,7 +115,7 @@ export function execute(g: Game, c: Command): boolean {
       machine.bricks -= amount;
       p.bricks += amount;
       g.stats.taken += amount;
-      g.events.push({ type: 'take', x: machine.x, z: machine.z });
+      g.events.push({ type: 'take', x: machine.x, z: machine.z, by: p.id });
       return true;
     }
     case 'placeBlock': {

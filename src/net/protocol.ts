@@ -1,0 +1,103 @@
+// Nachrichten zwischen Host und Gästen. Der Host rechnet das Spiel, Gäste schicken Befehle.
+import { WORLD, type MachineKind, type UpgradeKind } from '../data/balance';
+import type { Command } from '../sim/commands';
+import type { Game, GameEvent, GolemPhase, Machine, Stats } from '../sim/state';
+
+/** Erhöhen, sobald alte und neue Fassungen nicht mehr zusammen spielen können. */
+export const PROTOCOL = 1;
+export const MAX_PLAYERS = 8;
+
+/** Eine Verbindung zu genau einer Gegenstelle. Reihenfolge und Zustellung sind garantiert. */
+export interface Link {
+  send(msg: unknown): void;
+  close(): void;
+  onMessage: (msg: unknown) => void;
+  onClose: () => void;
+}
+
+export type Position = [x: number, y: number, z: number, yaw: number, pitch: number];
+export type PlayerRow = [id: string, name: string, pos: Position, clay: number, bricks: number];
+export type MachineRow = [id: number, kind: MachineKind, x: number, z: number, rot: number, paid: number, ...rest: (number | string)[]];
+
+export interface StateMessage {
+  t: 'state';
+  time: number; shekel: number;
+  upgrades: Record<UpgradeKind, number>;
+  star: Game['star'];
+  stats: Stats;
+  finishedAt: number | null;
+  /** Blöcke in der letzten Minute. */
+  rate: number;
+  players: PlayerRow[];
+  /** Nur geänderte Maschinen und die Nummern der entfernten. */
+  machines: MachineRow[];
+  gone: number[];
+  events: GameEvent[];
+}
+export type HostMessage =
+  | { t: 'welcome'; id: string; save: string; names: [id: string, name: string][] }
+  | { t: 'refused'; reason: 'version' | 'full' }
+  | { t: 'bye' }
+  | StateMessage;
+export type GuestMessage =
+  | { t: 'hello'; protocol: number; name: string }
+  | { t: 'pos'; pos: Position }
+  | { t: 'cmd'; pos: Position; cmd: Command }
+  | { t: 'ping' };
+
+const round = (v: number) => Math.round(v * 100) / 100;
+
+export function packMachine(m: Machine): MachineRow {
+  const row: MachineRow = [m.id, m.kind, round(m.x), round(m.z), round(m.rot), m.paid];
+  if (m.kind === 'mold') row.push(m.clay, round(m.dry), m.bricks);
+  if (m.kind === 'crate') row.push(m.bricks);
+  if (m.kind === 'golem') row.push(m.phase, m.bricks, round(m.timer));
+  return row;
+}
+
+export function unpackMachine(row: MachineRow): Machine {
+  const [id, kind, x, z, rot, paid, a, b, c] = row;
+  const base = { id, x, z, rot, paid };
+  switch (kind) {
+    case 'mold': return { ...base, kind, clay: a as number, dry: b as number, bricks: c as number };
+    case 'crate': return { ...base, kind, bricks: a as number, timer: 0 };
+    case 'golem': return { ...base, kind, phase: a as GolemPhase, bricks: b as number, timer: c as number, ramp: 0, target: null };
+    case 'hopper': return { ...base, kind, timer: 0 };
+    case 'fan': return { ...base, kind };
+  }
+}
+
+// Was von Gästen kommt, wird geprüft: Ein kaputter oder böswilliger Gast darf den Spielstand nicht beschädigen.
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+const UPGRADES = ['strength', 'speed', 'bowl'], MACHINES = ['mold', 'fan', 'crate', 'hopper', 'golem'];
+
+export function cleanName(v: unknown) {
+  const name = typeof v === 'string' ? [...v.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 16).join('') : '';
+  return name || 'Baumeister';
+}
+
+export function parsePosition(v: unknown): Position | null {
+  if (!Array.isArray(v) || v.length !== 5 || !v.every(finite)) return null;
+  const [x, y, z, yaw, pitch] = v as Position;
+  return [clamp(x, -WORLD.halfWidth, WORLD.halfWidth), clamp(y, 0, 400), clamp(z, WORLD.minZ, WORLD.waterZ + 1), yaw, clamp(pitch, -1.5, 1.5)];
+}
+
+/** Baut aus Rohdaten einen gültigen Befehl für genau diesen Spieler. */
+export function parseCommand(v: unknown, playerId: string): Command | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const c = v as Record<string, unknown>;
+  switch (c.type) {
+    case 'scoop': return { type: 'scoop', playerId };
+    case 'fillMold': case 'takeBricks': case 'remove':
+      return finite(c.machineId) ? { type: c.type, playerId, machineId: c.machineId } : null;
+    case 'blow': return c.machineId === null || finite(c.machineId) ? { type: 'blow', playerId, machineId: c.machineId } : null;
+    case 'placeBlock': return Number.isInteger(c.blockId) ? { type: 'placeBlock', playerId, blockId: c.blockId as number } : null;
+    case 'buyUpgrade': return UPGRADES.includes(c.kind as string) ? { type: 'buyUpgrade', playerId, kind: c.kind as UpgradeKind } : null;
+    case 'build':
+      return MACHINES.includes(c.kind as string) && finite(c.x) && finite(c.z) && finite(c.rot)
+        ? { type: 'build', playerId, kind: c.kind as MachineKind, x: c.x, z: c.z, rot: c.rot } : null;
+    default: return null;
+  }
+}

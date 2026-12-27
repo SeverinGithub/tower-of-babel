@@ -12,11 +12,12 @@
 - `src/sim/`: die Spiellogik. Importiert nie Three.js und nie das DOM, läuft mit festem Zeitschritt und ist in Vitest testbar.
 - `src/render/`: zeichnet den Zustand der Simulation und ändert ihn nie.
 - `src/ui/`: HUD und Menüs als HTML/CSS über dem Canvas.
+- `src/net/`: gemeinsames Spielen. Der Host rechnet die Simulation, Gäste spiegeln sie.
 - `src/input/`: übersetzt Tasten und Maus in Befehle.
 - `src/data/`: Preise, Zeiten, Maschinen, Upgrades. Balancing-Zahlen stehen nur hier.
 - `src/i18n/de.ts`: alle sichtbaren Texte.
 
-Spieler und UI verändern die Simulation nur über Befehle wie `{ type: 'placeBlock', playerId, blockId }`. Zufall kommt aus einem gespeicherten Seed. Der Grund: Später soll Koop dazukommen, und dafür müssen Befehle übers Netz geschickt werden können.
+Spieler und UI verändern die Simulation nur über Befehle wie `{ type: 'placeBlock', playerId, blockId }`. Zufall kommt aus einem gespeicherten Seed. Der Grund ist Koop: Gäste schicken ihre Befehle übers Netz an den Host. Jeder neue Befehl braucht deshalb eine Prüfung in `parseCommand`, jeder neue Maschinentyp und jedes neue Feld einen Platz in `packMachine` oder `StateMessage` (`src/net/protocol.ts`). Passen alte und neue Fassung nicht mehr zusammen, `PROTOCOL` erhöhen.
 
 ## Leistung
 

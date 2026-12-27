@@ -38,7 +38,8 @@ export interface Stats {
 }
 
 export type GameEvent =
-  | { type: 'scoop' | 'fill' | 'take' | 'buy' | 'remove'; x: number; z: number }
+  | { type: 'scoop' | 'fill' | 'take'; x: number; z: number; by: string }
+  | { type: 'buy' | 'remove'; x: number; z: number }
   | { type: 'moldReady'; x: number; z: number }
   | { type: 'place'; blockId: number; value: number; star: boolean; by: string }
   | { type: 'layer'; layer: number }

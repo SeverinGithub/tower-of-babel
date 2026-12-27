@@ -1,0 +1,106 @@
+import * as THREE from 'three';
+import type { Game } from '../sim/state';
+import { merge, tint } from './world';
+
+const ROBES = [0xc94f3d, 0x2f7fc1, 0x3f9b58, 0x7b4bb0, 0xe0a02b, 0x2c9c98, 0xd06a9a, 0x5d6b7a];
+const SKIN = 0xb9794e, MAX_STACK = 24;
+
+function body(color: number) {
+  return merge([
+    tint(new THREE.CylinderGeometry(0.24, 0.4, 1.05, 14).translate(0, 0.62, 0), color),
+    tint(new THREE.CylinderGeometry(0.405, 0.42, 0.12, 14).translate(0, 0.14, 0), 0xf2e6cc),
+    tint(new THREE.SphereGeometry(0.27, 16, 12).translate(0, 1.38, 0), SKIN),
+    tint(new THREE.SphereGeometry(0.29, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 1.42, 0.02), 0xf2e6cc),
+    tint(new THREE.TorusGeometry(0.275, 0.04, 6, 18).rotateX(Math.PI / 2).translate(0, 1.47, 0.02), color),
+    // Blickrichtung ist -z
+    ...[-0.1, 0.1].flatMap((x) => [
+      tint(new THREE.SphereGeometry(0.06, 10, 8).translate(x, 1.39, -0.23), 0xffffff),
+      tint(new THREE.SphereGeometry(0.03, 8, 6).translate(x, 1.39, -0.28), 0x2a1a10),
+    ]),
+    ...[-1, 1].map((s) => tint(new THREE.SphereGeometry(0.09, 10, 8).translate(s * 0.34, 0.95, -0.26), SKIN)),
+    ...[-1, 1].map((s) => tint(new THREE.SphereGeometry(0.12, 8, 6).scale(1, 0.55, 1.4).translate(s * 0.15, 0.06, -0.06), 0x8a5636)),
+  ]);
+}
+
+function label(name: string) {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 96;
+  const ctx = cv.getContext('2d')!;
+  ctx.font = '700 52px ui-rounded, "Avenir Next", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = Math.min(500, ctx.measureText(name).width + 48);
+  ctx.fillStyle = 'rgba(58,36,23,.8)';
+  ctx.beginPath();
+  ctx.roundRect(256 - w / 2, 6, w, 84, 26);
+  ctx.fill();
+  ctx.fillStyle = '#f6e7c6';
+  ctx.fillText(name, 256, 50, 470);
+  const map = new THREE.CanvasTexture(cv);
+  map.colorSpace = THREE.SRGBColorSpace;
+  // Gleich groß auf jede Entfernung, damit man sich am großen Turm findet
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, sizeAttenuation: false, fog: false }));
+  s.scale.set(0.24, 0.045, 1);
+  s.center.set(0.5, 0);
+  s.renderOrder = 10;
+  return s;
+}
+
+interface View { root: THREE.Group; stack: THREE.Mesh[]; tag: THREE.Sprite; name: string; body: THREE.Mesh; walk: number }
+
+/** Zeichnet die anderen Spieler mit Namen und Ziegelstapel. */
+export class PlayersView {
+  readonly group = new THREE.Group();
+  private readonly views = new Map<string, View>();
+  private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly brick = tint(new THREE.BoxGeometry(0.4, 0.22, 0.34), 0xcf9a66);
+
+  private create(id: string, name: string): View {
+    const root = new THREE.Group();
+    const mesh = new THREE.Mesh(body(ROBES[(Number(id.slice(1)) || 0) % ROBES.length]), this.material);
+    mesh.castShadow = true;
+    const stack = Array.from({ length: MAX_STACK }, (_, i) => {
+      const b = new THREE.Mesh(this.brick, this.material);
+      b.position.set(0, 1.05 + i * 0.225, -0.46);
+      b.rotation.y = Math.sin(i * 5.1) * 0.07;
+      b.castShadow = true;
+      return b;
+    });
+    const tag = label(name);
+    root.add(mesh, tag, ...stack);
+    this.group.add(root);
+    const view = { root, stack, tag, name, body: mesh, walk: 0 };
+    this.views.set(id, view);
+    return view;
+  }
+
+  private remove(id: string, v: View) {
+    this.group.remove(v.root);
+    v.body.geometry.dispose();
+    v.tag.material.map!.dispose();
+    v.tag.material.dispose();
+    this.views.delete(id);
+  }
+
+  update(g: Game, ownId: string, names: ReadonlyMap<string, string>, dt: number) {
+    for (const p of Object.values(g.players)) {
+      if (p.id === ownId) continue;
+      const name = names.get(p.id) ?? '';
+      let v = this.views.get(p.id);
+      if (v && v.name !== name) { this.remove(p.id, v); v = undefined; }
+      if (!v) { v = this.create(p.id, name); v.root.position.set(p.x, p.y, p.z); v.root.rotation.y = p.yaw; }
+      const { position, rotation } = v.root, k = Math.min(1, dt * 12);
+      const dx = p.x - position.x, dy = p.y - position.y, dz = p.z - position.z;
+      const far = Math.hypot(dx, dy, dz) > 12;
+      position.set(...(far ? [p.x, p.y, p.z] : [position.x + dx * k, position.y + dy * k, position.z + dz * k]) as [number, number, number]);
+      rotation.y += Math.atan2(Math.sin(p.yaw - rotation.y), Math.cos(p.yaw - rotation.y)) * k;
+      const moving = Math.hypot(dx, dz) > 0.05;
+      v.walk += moving ? dt * 11 : 0;
+      v.body.position.y = moving ? Math.abs(Math.sin(v.walk)) * 0.09 : 0;
+      v.body.rotation.z = moving ? Math.sin(v.walk) * 0.05 : 0;
+      v.stack.forEach((b, i) => { b.visible = i < p.bricks; });
+      v.tag.position.y = Math.max(1.95, 1.2 + Math.min(p.bricks, MAX_STACK) * 0.225);
+    }
+    for (const [id, v] of this.views) if (!g.players[id]) this.remove(id, v);
+  }
+}

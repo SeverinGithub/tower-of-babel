@@ -40,7 +40,7 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 | Fünf Monumente mit Segen für alle | siehe unten | Monumente |
 | Händler auf dem Nil | Händler im Rundboot (Quffa) | Monumente |
 | Abschluss, Punktewertung, Zeitbonus, größere Pyramide | Sprachverwirrung und größerer Turm | Endspiel |
-| Koop für 1 bis 8 | Koop | Endspiel |
+| Koop für 1 bis 8 | gleich: einer hostet, bis zu 7 treten mit einem Code bei. Turm, Geld und Upgrades gehören allen, Lehm und Ziegel trägt jeder selbst | Alpha |
 
 ### Monumente
 
