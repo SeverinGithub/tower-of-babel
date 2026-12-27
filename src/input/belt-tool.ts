@@ -1,6 +1,6 @@
 import { BELT, PRICES } from '../data/balance';
 import { num, t } from '../i18n/de';
-import { beltCost, beltSources, beltStart, drawBelt, type Point } from '../sim/belts';
+import { beltCost, beltGoal, beltSources, beltStart, beltTargets, drawBelt, type Point } from '../sim/belts';
 import type { Command } from '../sim/commands';
 import type { Belt, Game } from '../sim/state';
 
@@ -47,10 +47,11 @@ export class BeltTool {
       return path.length >= 6 ? { type: 'layBelt', playerId, from: from?.id ?? null, points } : null;
     }
     const money = Math.floor(g.shekel / PRICES.belt.base);
-    this.ok = drawBelt(g, path, from, to, Math.min(BELT.maxPieces, money));
+    this.ok = drawBelt(g, path, beltGoal(g, to), Math.min(BELT.maxPieces, money));
     this.path = path;
     this.action = t.actions.beltDraw(path.length / 3 - 1, num(beltCost(path)));
     this.info = this.ok ? '' : path.length / 3 > money ? t.info.beltMoney : t.info.beltBlocked;
+    if (this.ok && beltTargets(g, { path }).length) this.info = t.info.beltInto;
     return null;
   }
 }

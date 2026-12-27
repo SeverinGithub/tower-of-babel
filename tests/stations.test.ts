@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CLAY, FOOTPRINT, TREADMILL, UPGRADES, WORLD, type MachineKind } from '../src/data/balance';
+import { CLAY, TREADMILL, UPGRADES, WORLD, type MachineKind } from '../src/data/balance';
 import { BRICK, FLIGHT, GOLD, PEP, STATIONS, STATION_KINDS, TRADE, type StationKind } from '../src/data/buildings';
+import { GRID } from '../src/data/grid';
 import { GuestSession } from '../src/net/guest';
 import { HostSession } from '../src/net/host';
 import { packMachine, parseCommand, unpackMachine, type Link } from '../src/net/protocol';
@@ -220,15 +221,15 @@ describe('Transport', () => {
     const g = newGame(), sorter = add(g, 'sorter', 20, 10, { note: 1 });
     Object.assign(sorter, stock(0, 0, 0, 1, 1, 1));
     const a = belt(g, 20, 11, 5), b = belt(g, 21, 10, 5, 1);
-    const ca = add<Crate>(g, 'crate', 20, 16.4), cb = add<Crate>(g, 'crate', 26.4, 10);
+    const ca = add<Crate>(g, 'crate', 21, 15), cb = add<Crate>(g, 'crate', 26, 10);
     run(g, 25);
     expect([countOf(ca, 1), countOf(ca, 0), countOf(cb, 0), countOf(cb, 1)]).toEqual([3, 0, 3, 0]);
     expect([a.items.length, b.items.length]).toEqual([0, 0]);
 
     const h = newGame(), from = add<Crate>(h, 'crate', 20, 4, { bricks: 40 });
-    belt(h, 20, 5.2, 4); add(h, 'splitter', 20, 9.4);
-    belt(h, 20, 10.4, 5); belt(h, 21, 9.4, 5, 1);
-    const x = add<Crate>(h, 'crate', 20, 15.8), y = add<Crate>(h, 'crate', 26.4, 9.4);
+    belt(h, 22, 5, 4); add(h, 'splitter', 22, 9);
+    belt(h, 22, 10, 5); belt(h, 23, 9, 5, 1);
+    const x = add<Crate>(h, 'crate', 23, 14), y = add<Crate>(h, 'crate', 28, 9);
     run(h, 60);
     expect([from.bricks, x.bricks + y.bricks]).toEqual([0, 40]);
     expect(Math.abs(x.bricks - y.bricks)).toBeLessThanOrEqual(4);
@@ -276,8 +277,9 @@ describe('Turm, Monumente und Chaos', () => {
     for (const kind of MONUMENTS) {
       const size = monumentCells(kind).length, g = newGame();
       expect(new Set(monumentCells(kind).map(String)).size, kind).toBe(size);
-      const reach = Math.max(...monumentCells(kind).map(([x, , z]) => Math.max(Math.abs(x), Math.abs(z)))) * 0.8;
-      expect(reach, kind).toBeLessThanOrEqual(FOOTPRINT[kind] + 0.8);
+      // Jede kleine Zelle liegt über dem Grundriss im Bauraster
+      const [w, d] = GRID[kind].size;
+      for (const [x, , z] of monumentCells(kind)) expect(Math.abs(x) + 0.5 <= w / 2 && Math.abs(z) + 0.5 <= d / 2, `${kind} ${x} ${z}`).toBe(true);
       const m = add(g, kind, 40, 10, { bricks: size - 1 });
       expect([blessing(g, kind), isPermanent(m)]).toEqual([0, true]);
       Object.assign(g.players.p1, stock(0));

@@ -1,8 +1,10 @@
 // Modelle aller Gebäude aus einfachen Körpern. Der Boden liegt bei y = 0, vorn ist +z.
 import * as THREE from 'three';
 import type { StationKind } from '../data/buildings';
-import { CELL, isMonument, monumentCells } from '../sim/monuments';
+import { GRID } from '../data/grid';
+import { isMonument } from '../sim/monuments';
 import { treadmillBody } from './treadmill';
+import { applyFit, fitFor, plate, type Fit } from './fit';
 import { box, merge, tint } from './world';
 
 type G = THREE.BufferGeometry;
@@ -57,7 +59,7 @@ function gearParts(r: number, teeth: number, w: number, c: number): G[] {
   for (let i = 0; i < teeth; i++) parts.push(tint(new THREE.BoxGeometry(r * 0.22, r * 0.3, w).translate(0, r * 1.08, 0).rotateZ((i / teeth) * Math.PI * 2), c));
   return parts;
 }
-const hub = (sign: G[]) => [cyl(0.55, 0.6, 0.3, 0, 0.15, 0, DARK, 8), cyl(0.5, 0.5, 0.08, 0, 0.36, 0, PALE, 8), ...sign];
+const hub = (sign: G[]) => [box(1.2, 0.3, 1.2, 0, 0.15, 0, DARK), box(1.04, 0.08, 1.04, 0, 0.36, 0, PALE), ...sign];
 const arrow = (a: number, c: number) => tint(new THREE.ConeGeometry(0.13, 0.32, 4).rotateX(Math.PI / 2).translate(0, 0.44, 0.3).rotateY(a), c);
 
 const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'lion' | 'ziggurat'>, () => G[]> = {
@@ -95,8 +97,8 @@ const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'l
     cyl(0.05, 0.05, 2.2, -1.05, 1.5, -1.1, DARK), box(0.75, 0.45, 0.04, -0.66, 2.3, -1.1, BLUE), pot(0.2, 0.8, -0.8, POT, 0.5), box(0.5, 0.4, 0.5, 0.75, 0.7, 0, DARK),
   ],
   arm: () => [cyl(0.75, 0.85, 0.3, 0, 0.15, 0, ROCK, 16), cyl(0.5, 0.6, 0.35, 0, 0.45, 0, DARK), ...gearParts(0.35, 10, 0.12, GOLD).map((g) => g.translate(0, 0.55, 0.62))],
-  merger: () => hub([arrow(Math.PI * 0.75, BLUE), arrow(-Math.PI * 0.75, BLUE), arrow(0, GOLD)]),
-  splitter: () => hub([arrow(-Math.PI / 3, GOLD), arrow(0, GOLD), arrow(Math.PI / 3, GOLD)]),
+  merger: () => hub([arrow(0, GOLD)]),
+  splitter: () => hub([arrow(-Math.PI / 2, GOLD), arrow(0, GOLD), arrow(Math.PI / 2, GOLD)]),
   sorter: () => hub([cyl(0.05, 0.05, 0.8, 0, 0.8, -0.3, DARK), box(0.75, 0.3, 0.06, 0, 1.2, -0.3, PALE), ...[STONE, BLUE, GOLD].map((c, i) => box(0.17, 0.17, 0.04, (i - 1) * 0.23, 1.2, -0.25, c))]),
   stacker: () => hub([...[-0.42, 0.42].map((x) => box(0.08, 1, 0.5, x, 0.85, 0, WOOD)), box(0.92, 0.08, 0.5, 0, 1.38, 0, DARK)]),
   shaft: () => [box(0.4, 0.1, 0.4, 0, 0.05, 0, ROCK), box(0.13, 0.75, 0.13, 0, 0.4, 0, DARK), box(0.3, 0.22, 0.3, 0, 0.75, 0, WOOD)],
@@ -154,19 +156,36 @@ function scaffold(w: number) {
   return [...legs(w - 0.1, 1, 2.4, 0.12, DARK), box(w * 2, 0.12, 2.2, 0, 2.44, 0, PALE), beam([-w + 0.1, 0.2, 1], [w - 0.1, 2.2, 1], 0.08, WOOD), beam([w - 0.1, 0.2, -1], [-w + 0.1, 2.2, -1], 0.08, WOOD), ...[-1, 1].map((z) => box(w * 2, 0.09, 0.09, 0, 1.2, z, WOOD))];
 }
 
-/** Grundriss eines Monuments, solange noch keine Ziegel liegen. */
-function plinth(kind: StationKind) {
-  if (!isMonument(kind)) return [];
-  const cells = monumentCells(kind), reach = (i: 0 | 2) => Math.max(...cells.map((c) => Math.abs(c[i]))) + 1;
-  return [box(reach(0) * 2 * CELL, 0.06, reach(2) * 2 * CELL, 0, 0.03, 0, ROCK)];
+/** Modell in seiner eigenen Größe, noch nicht auf das Raster angepasst. */
+const raw = (kind: StationKind) => {
+  // Von einem Monument ist anfangs nur der Grundriss zu sehen
+  const { size: [w, d] } = GRID[kind];
+  return merge((isMonument(kind) ? [box(w, 0.06, d, 0, 0.03, 0, ROCK)] : MODELS[kind as keyof typeof MODELS]()).map((g) => { g.deleteAttribute('uv'); return g; }));
+};
+const fits = new Map<StationKind, Fit>();
+/** Wie das Modell auf seine Zellen angepasst wird. Räder zählen mit, schwenkende Arme dürfen überstehen. */
+export function fitOf(kind: StationKind) {
+  let f = fits.get(kind);
+  if (!f) {
+    const geo = raw(kind), mover = rawMover(kind), bounds = new THREE.Box3();
+    geo.computeBoundingBox();
+    bounds.copy(geo.boundingBox!);
+    if (mover && !mover.swing) { mover.geo.computeBoundingBox(); bounds.union(mover.geo.boundingBox!.clone().translate(new THREE.Vector3(...mover.at))); }
+    fits.set(kind, f = fitFor(kind, bounds));
+  }
+  return f;
 }
-export const stationModel = (kind: StationKind) =>
-  merge((isMonument(kind) ? plinth(kind) : MODELS[kind as keyof typeof MODELS]()).map((g) => { g.deleteAttribute('uv'); return g; }));
+export const stationModel = (kind: StationKind) => merge([applyFit(raw(kind), fitOf(kind)), ...plate(kind)]);
 
 /** Bewegliches Teil: wo es sitzt, um welche Achse es sich dreht und was es antreibt. */
 export interface Mover { geo: G; at: [number, number, number]; axis: 'x' | 'y' | 'z'; rate: number; by: 'speed' | 'on' | 'always'; swing?: number }
 
 export function stationMover(kind: StationKind): Mover | null {
+  const m = rawMover(kind), f = fitOf(kind);
+  if (!m) return null;
+  return { ...m, geo: m.geo.scale(f.sx, f.sy, f.sz), at: [m.at[0] * f.sx + f.x, m.at[1] * f.sy, m.at[2] * f.sz + f.z] };
+}
+function rawMover(kind: StationKind): Mover | null {
   const m = (parts: G[], at: Mover['at'], axis: Mover['axis'], rate: number, by: Mover['by'], swing?: number): Mover => ({ geo: merge(parts), at, axis, rate, by, swing });
   switch (kind) {
     case 'mudWheel': return m(wheelParts(1.35, 0.9, 8), [0, 1.5, 0], 'z', 1.2, 'on');

@@ -1,10 +1,11 @@
-// Förderbänder. Ein Band ist eine Linie aus Punkten im Abstand von einem Meter. Ein Ziegel darauf ist
-// nur eine Zahl: sein Weg vom Anfang in Metern. Der vorderste steht zuerst in der Liste.
-import { BELT, FOOTPRINT, PRICES, WORLD } from '../data/balance';
+// Förderbänder. Ein Band läuft auf dem Raster von Zelle zu Zelle, seine Punkte sind deren Mitten. Ein Ziegel
+// darauf ist nur eine Zahl: sein Weg vom Anfang in Metern. Der vorderste steht zuerst in der Liste.
+import { BELT, PRICES, WORLD } from '../data/balance';
+import { cellOf, covers, isMobile, nearestPort, portAt } from './grid';
 import { rampAt } from './stairs';
 import { addBricks, type Stock } from './stock';
 import { accepts, extract, insert, isSink, isSource, offered } from './logistics';
-import type { Belt, Game, Machine } from './state';
+import type { Belt, Game } from './state';
 
 export interface Point { x: number; y: number; z: number }
 
@@ -32,63 +33,59 @@ export function beltHeight(g: Game, x: number, z: number, near: number): number 
   return y;
 }
 
-/** Ist hier Platz? `path` ist das Stück, das gerade verlegt wird, `from` das Band, das es verlängert. */
-function free(g: Game, x: number, y: number, z: number, path: number[], from: Belt | null) {
-  const hits = (p: number[], end: number) => {
-    for (let i = 0; i < end; i += 3) {
-      if (Math.abs(p[i + 1] - y) < 1.5 && Math.hypot(p[i] - x, p[i + 2] - z) < BELT.width) return true;
-    }
+/** Ist diese Zelle frei? `path` ist das Stück, das gerade verlegt wird. */
+export function cellFree(g: Game, x: number, y: number, z: number, path: number[]) {
+  const hits = (p: number[]) => {
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 1] - y) < 1.5 && Math.abs(p[i] - x) < 0.5 && Math.abs(p[i + 2] - z) < 0.5) return true;
     return false;
   };
-  if (hits(path, path.length - 6)) return false;
-  return g.machines.every((m) => {
-    if (m.kind === 'golem') return true;
-    if (m.kind === 'belt') return !hits(m.path, m === from ? m.path.length - 6 : m.path.length);
-    if (m.kind === 'cart' || m.kind === 'litter') return true;
-    return y > 1 || Math.hypot(m.x - x, m.z - z) >= FOOTPRINT[m.kind] + BELT.width / 2;
-  });
+  if (hits(path)) return false;
+  return g.machines.every((m) => (m.kind === 'belt' ? !hits(m.path) : isMobile(m.kind) || y > 1 || !covers(m, x, z)));
 }
 
-/** Anfang für ein neues Band. Nah an einem Bandende wird dieses verlängert. */
+/** Anfang für ein neues Band. Nah an einem Bandende wird dieses verlängert, nah an einem Ausgang beginnt es dort. */
 export function beltStart(g: Game, at: Point): { from: Belt | null; path: number[] } | null {
+  let from: Belt | null = null, dist: number = BELT.snap;
   for (const m of g.machines) {
     if (m.kind !== 'belt') continue;
-    const e = beltEnd(m);
-    if (Math.hypot(e.x - at.x, e.y - at.y, e.z - at.z) < BELT.snap) return { from: m, path: [e.x, e.y, e.z] };
+    const e = beltEnd(m), d = Math.hypot(e.x - at.x, e.y - at.y, e.z - at.z);
+    if (d < dist) { from = m; dist = d; }
   }
-  const y = beltHeight(g, at.x, at.z, at.y);
-  return y !== null && free(g, at.x, y, at.z, [], null) ? { from: null, path: [at.x, y, at.z] } : null;
+  const out = at.y < 1 ? nearestPort(g, 'out', at.x, at.z, dist) : null;
+  if (out && cellFree(g, out.port.outX, 0, out.port.outZ, [])) return { from: null, path: [out.port.outX, 0, out.port.outZ] };
+  if (from) { const e = beltEnd(from); return { from, path: [e.x, e.y, e.z] }; }
+  const x = cellOf(at.x), z = cellOf(at.z), y = beltHeight(g, x, z, at.y);
+  return y !== null && cellFree(g, x, y, z, []) ? { from: null, path: [x, y, z] } : null;
 }
 
-const heading = (path: number[], from: Belt | null) => {
-  const p = path.length >= 6 ? path : from && from.path.length >= 6 ? from.path : null;
-  if (!p) return null;
-  const n = p.length;
-  return Math.atan2(p[n - 3] - p[n - 6], p[n - 1] - p[n - 4]);
-};
+/** Zelle, auf die ein Band zuläuft. In der Nähe eines Eingangs ist es die Zelle davor. */
+export function beltGoal(g: Game, at: Point) {
+  const into = at.y < 1 ? nearestPort(g, 'in', at.x, at.z, BELT.snap) : null;
+  return into ? { x: into.port.outX, z: into.port.outZ } : { x: cellOf(at.x), z: cellOf(at.z) };
+}
 
 /**
- * Zieht das angefangene Band Meter für Meter auf `to` zu. Kurven werden rund, weil jedes Stück nur wenig
- * abknicken darf. Zeigt man zurück, wird es wieder kürzer. Gibt false zurück, wenn etwas im Weg ist.
+ * Zieht das angefangene Band Zelle für Zelle auf `to` zu, erst geradeaus und dann um die Ecke. Zeigt man auf
+ * eine Zelle des Bandes, wird es bis dorthin kürzer. Gibt false zurück, wenn etwas im Weg ist.
  */
-export function drawBelt(g: Game, path: number[], from: Belt | null, to: { x: number; z: number }, maxPieces: number) {
-  const gap = (i: number) => Math.hypot(path[i] - to.x, path[i + 2] - to.z);
-  while (path.length >= 6 && gap(path.length - 6) < gap(path.length - 3) && gap(path.length - 6) < 1.4) path.length -= 3;
-  for (let guard = 0; guard < 12; guard++) {
-    const n = path.length;
-    if (gap(n - 3) < 1) return true;
+export function drawBelt(g: Game, path: number[], to: { x: number; z: number }, maxPieces: number) {
+  const tx = cellOf(to.x), tz = cellOf(to.z);
+  for (let guard = 0; guard < 40; guard++) {
+    const n = path.length, x = path[n - 3], y = path[n - 2], z = path[n - 1], dx = tx - x, dz = tz - z;
+    if (dx === 0 && dz === 0) return true;
+    for (let i = n - 6; i >= 0 && i > n - 60; i -= 3) if (path[i] === tx && path[i + 2] === tz) { path.length = i + 3; return true; }
     if (n / 3 > maxPieces) return false;
-    let a = Math.atan2(to.x - path[n - 3], to.z - path[n - 1]);
-    const last = heading(path, from);
-    if (last !== null) {
-      const turn = Math.atan2(Math.sin(a - last), Math.cos(a - last));
-      if (Math.abs(turn) > Math.PI * 0.6) return true;
-      a = last + Math.max(-BELT.maxTurn, Math.min(BELT.maxTurn, turn));
-    }
-    const x = path[n - 3] + Math.sin(a), z = path[n - 1] + Math.cos(a);
-    const y = beltHeight(g, x, z, path[n - 2]);
-    if (y === null || !free(g, x, y, z, path, from)) return false;
-    path.push(x, y, z);
+    const alongX = dx !== 0 && (dz === 0 || (n >= 6 ? path[n - 6] !== x : Math.abs(dx) >= Math.abs(dz)));
+    const step = (sx: number, sz: number) => {
+      if (sx === 0 && sz === 0) return false;
+      const h = beltHeight(g, x + sx, z + sz, y);
+      if (h === null || !cellFree(g, x + sx, h, z + sz, path)) return false;
+      path.push(x + sx, h, z + sz);
+      return true;
+    };
+    const ways: [number, number][] = [[Math.sign(dx), 0], [0, Math.sign(dz)]];
+    if (!alongX) ways.reverse();
+    if (!ways.some(([sx, sz]) => step(sx, sz))) return false;
   }
   return true;
 }
@@ -96,35 +93,33 @@ export function drawBelt(g: Game, path: number[], from: Belt | null, to: { x: nu
 /** Prüft ein fertig gezogenes Band und rechnet die Höhen selbst aus. `points` sind x und z im Wechsel. */
 export function planBelt(g: Game, from: Belt | null, points: number[]): number[] | null {
   const pieces = points.length / 2 - 1;
-  if (!Number.isInteger(pieces) || pieces < 1 || pieces > BELT.maxPieces) return null;
+  if (!Number.isInteger(pieces) || pieces < 1 || pieces > BELT.maxPieces || !points.every(Number.isInteger)) return null;
   const end = from && beltEnd(from);
-  if (end && Math.hypot(end.x - points[0], end.z - points[1]) > 0.1) return null;
+  if (end && (end.x !== points[0] || end.z !== points[1])) return null;
   const path: number[] = [];
   for (let i = 0; i < points.length; i += 2) {
     const x = points[i], z = points[i + 1], n = path.length;
     if (n === 0 && end) { path.push(end.x, end.y, end.z); continue; }
-    if (n > 0 && Math.abs(Math.hypot(x - path[n - 3], z - path[n - 1]) - 1) > 0.05) return null;
+    if (n > 0 && Math.abs(x - path[n - 3]) + Math.abs(z - path[n - 1]) !== 1) return null;
     // Den Anfang sucht die Höhe selbst: erst der Boden, sonst die Treppe von oben her
-    const y = n > 0 ? beltHeight(g, x, z, path[n - 2]) : startHeight(g, x, z);
-    if (y === null || !free(g, x, y, z, path, from)) return null;
+    const y = beltHeight(g, x, z, n > 0 ? path[n - 2] : g.tower.surface(x, z));
+    if (y === null || !cellFree(g, x, y, z, path)) return null;
     path.push(x, y, z);
   }
   return path;
 }
-const startHeight = (g: Game, x: number, z: number) => beltHeight(g, x, z, g.tower.surface(x, z));
 
 export const beltCost = (path: number[]) => (path.length / 3 - 1) * PRICES.belt.base;
 
-const near = (m: Machine, p: Point) => Math.hypot(m.x - p.x, m.z - p.z) <= BELT.crateReach + (m.kind === 'crate' ? 0 : Math.max(0, FOOTPRINT[m.kind] - 1));
-
-/** Kisten und Maschinen am Anfang, aus denen das Band Ziegel nehmen kann. */
+/** Maschinen, vor deren Ausgang das Band beginnt. */
 export const beltSources = (g: Game, path: number[]) => {
   const p = pathPoint(path, 0);
-  return p.y < 1 ? g.machines.filter(isSource).filter((m) => near(m, p)) : [];
+  return p.y < 1 ? g.machines.filter(isSource).filter((m) => portAt(m, 'out', p.x, p.z)) : [];
 };
-const beltTargets = (g: Game, b: Belt) => {
-  const p = beltEnd(b), start = pathPoint(b.path, 0);
-  return p.y < 1 ? g.machines.filter(isSink).filter((m) => near(m, p) && !near(m, start)) : [];
+/** Maschinen, vor deren Eingang das Band endet. */
+export const beltTargets = (g: Game, b: { path: number[] }) => {
+  const p = beltEnd(b);
+  return p.y < 1 ? g.machines.filter(isSink).filter((m) => portAt(m, 'in', p.x, p.z)) : [];
 };
 /** Endet das Band in einer Kiste oder Maschine, holt dort niemand Ziegel vom Band. */
 export const endsInCrate = (g: Game, b: Belt) => beltTargets(g, b).length > 0;

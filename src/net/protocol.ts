@@ -5,7 +5,7 @@ import type { Command } from '../sim/commands';
 import type { Game, GameEvent, GolemPhase, Lift, Machine, Player, Station, Stats } from '../sim/state';
 
 /** Erhöhen, sobald alte und neue Fassungen nicht mehr zusammen spielen können. */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 export const MAX_PLAYERS = 8;
 
 /** Eine Verbindung zu genau einer Gegenstelle. Reihenfolge und Zustellung sind garantiert. */

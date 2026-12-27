@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FOOTPRINT } from '../data/balance';
+import { halfSpan } from '../sim/grid';
 import type { Game } from '../sim/state';
 import { Flocks, type Bird, type Obstacle, type Threat } from './flock';
 import { box, merge, PALMS, tint } from './world';
@@ -109,7 +109,7 @@ export class BirdsView {
     const list: Obstacle[] = PALMS.map(([x, z]) => ({ x, z, r: 0.4 }));
     for (const m of game.machines) {
       if (m.kind === 'golem') continue;
-      if (m.kind !== 'belt') { list.push({ x: m.x, z: m.z, r: FOOTPRINT[m.kind] }); continue; }
+      if (m.kind !== 'belt') { list.push({ x: m.x, z: m.z, r: halfSpan(m.kind) }); continue; }
       for (let i = 0; i < m.path.length; i += 3) {
         if (m.path[i + 1] < 1) list.push({ x: m.path[i], z: m.path[i + 2], r: 0.55 });
       }

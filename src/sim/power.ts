@@ -1,5 +1,6 @@
 // Antrieb: Quellen, Wellen und Maschinen, die nah genug beieinander stehen, bilden ein Netz.
 import { POWER, STATIONS, isStationKind } from '../data/buildings';
+import { halfSpan } from './grid';
 import type { Game, Station } from './state';
 
 export interface Net { members: Station[]; rpm: number; load: number; capacity: number; speed: number }
@@ -8,7 +9,7 @@ export interface Net { members: Station[]; rpm: number; load: number; capacity: 
 function plug(m: Station) {
   const s = STATIONS[m.kind];
   if (s.link) return { link: s.link, ports: s.ports! };
-  return s.stress ? { link: Math.max(1.6, s.r + 0.6), ports: 1 } : null;
+  return s.stress ? { link: Math.max(1.6, halfSpan(m.kind) + 0.6), ports: 1 } : null;
 }
 const isCarrier = (m: Station) => !STATIONS[m.kind].stress;
 

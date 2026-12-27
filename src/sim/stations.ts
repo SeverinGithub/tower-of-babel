@@ -4,6 +4,7 @@ import { CREW, FLIGHT, GOLD, REST, STATIONS, isStationKind, type StationKind } f
 import { BLOCK_HEIGHT } from './blueprint';
 import { placeBlock } from './commands';
 import { sendToPost } from './golems';
+import { gapBetween } from './grid';
 import { accepts, capacityOf, insert, isHub, isRefiner, isStore, isThrower, levelFactor, product } from './logistics';
 import { blessing } from './monuments';
 import { powerNets } from './power';
@@ -145,7 +146,7 @@ function shoot(g: Game, m: Station, dt: number, reserved: Set<number>) {
   }
   // Aus einem Lager direkt daneben lädt die Maschine selbst nach
   if (m.bricks < STATIONS[m.kind].batch! * 2) for (const s of g.machines) {
-    if (!isStore(s) || s.bricks === 0 || dist(s, m) > STATIONS[m.kind].r + 3) continue;
+    if (!isStore(s) || s.bricks === 0 || gapBetween(s, m) > FLIGHT.reload) continue;
     const k = bestKind(s);
     removeBricks(s, k);
     addBricks(m, k);

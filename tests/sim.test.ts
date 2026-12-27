@@ -5,10 +5,11 @@ import { deserialize, serialize } from '../src/sim/save';
 import { computeAim } from '../src/input/aim';
 import { newGame, newMachine, newPlayer, type Belt, type Crate, type Game, type Golem, type Mold } from '../src/sim/state';
 import { beltEnd, beltLength, beltStart, drawBelt, jamStart, updateBelt } from '../src/sim/belts';
+import { gapBetween } from '../src/sim/grid';
 import { step, TICK } from '../src/sim/step';
 import { movePlayer } from '../src/sim/movement';
 import { stairGoal, stairStart } from '../src/sim/stairs';
-import { BELT, BENCH_SPOT, CLAY, FOOTPRINT, MOLD, PLAYER, TRAINING, TREADMILL, TREADMILL_SPOT, type MachineKind } from '../src/data/balance';
+import { BELT, BENCH_SPOT, CLAY, MOLD, PLAYER, TRAINING, TREADMILL, TREADMILL_SPOT, type MachineKind } from '../src/data/balance';
 import { updateLift, xpForNext } from '../src/sim/training';
 import { tempoXpForNext, updateRun } from '../src/sim/treadmill';
 
@@ -138,7 +139,7 @@ describe('Handarbeit', () => {
 
   it('lässt den Spieler zwischen den Formen zum Fluss durch', () => {
     const g = newGame(), p = g.players.p1;
-    Object.assign(p, { x: 1.25, z: 20, yaw: Math.PI });
+    Object.assign(p, { x: 2, z: 20, yaw: Math.PI });
     for (let i = 0; i < 180; i++) movePlayer(g, p, { forward: 1, right: 0, run: false, jump: false }, 1 / 60);
     expect(p.z).toBeGreaterThan(29);
   });
@@ -322,7 +323,7 @@ describe('Laufband', () => {
   it('steht fest neben der Hantelbank und lässt sich ansehen und betreten', () => {
     const { g, p, mill } = gym();
     g.shekel = 10_000;
-    expect(Math.hypot(mill.x - BENCH_SPOT.x, mill.z - BENCH_SPOT.z)).toBeLessThan(3);
+    expect(Math.hypot(mill.x - BENCH_SPOT.x, mill.z - BENCH_SPOT.z)).toBeLessThan(4);
     expect(price(g, 'treadmill')).toBe(null);
     expect(execute(g, { type: 'remove', playerId: 'p1', machineId: mill.id })).toBe(false);
     const aim = computeAim(g, p, { x: p.x, y: 0.7, z: p.z }, { x: 0, y: 0, z: 1 });
@@ -380,7 +381,7 @@ const layBelt = (g: Game, way: { x: number; z: number }[], from: Belt | null = n
   const p = g.players.p1, first = from ? beltEnd(from) : { ...way[0], y: g.tower.surface(way[0].x, way[0].z) };
   const start = beltStart(g, first);
   if (!start) return null;
-  for (const to of way) for (let i = 0; i < 60; i++) drawBelt(g, start.path, start.from, to, 1000);
+  for (const to of way) for (let i = 0; i < 60; i++) drawBelt(g, start.path, to, 1000);
   const points: number[] = [], n = start.path.length;
   for (let i = 0; i < n; i += 3) points.push(start.path[i], start.path[i + 2]);
   Object.assign(p, { x: start.path[n - 3], y: start.path[n - 2], z: start.path[n - 1] });
@@ -393,7 +394,7 @@ const crateWith = (g: Game, x: number, z: number, bricks: number) => {
 };
 /** Strecke von der Kiste zur Treppe und auf ihr bis Umdrehung `to`. */
 const upTheRamp = (to: number) => {
-  const way = [{ x: 14, z: 6 }, { x: 34, z: -16 }, { x: 34, z: -27 }];
+  const way = [{ x: 16, z: 8 }, { x: 34, z: -16 }, { x: 34, z: -27 }];
   for (let s = stairStart(TOWER) + 0.004; s <= to; s += 0.004) way.push(rampPoint(TOWER, s));
   return way;
 };
@@ -402,8 +403,8 @@ describe('Förderbänder', () => {
   it('bringen Ziegel von Kiste zu Kiste und verlieren keinen', () => {
     const g = newGame();
     g.shekel = 100;
-    const a = crateWith(g, 20, 10, 40), b = crateWith(g, 20, 27, 0);
-    const belt = layBelt(g, [{ x: 20, z: 11.6 }, { x: 20, z: 25.4 }])!;
+    const a = crateWith(g, 20, 10, 40), b = crateWith(g, 36, 10, 0);
+    const belt = layBelt(g, [{ x: 22, z: 10 }, { x: 35, z: 10 }])!;
     expect(beltLength(belt)).toBe(13);
     expect(g.shekel).toBe(100 - 13 * 3);
     for (let i = 0; i < 40 / TICK; i++) {
@@ -418,7 +419,7 @@ describe('Förderbänder', () => {
     const g = newGame();
     g.shekel = 500;
     crateWith(g, 20, 10, 60);
-    const belt = layBelt(g, [{ x: 20, z: 11.6 }, { x: 20, z: 22 }])!, length = beltLength(belt);
+    const belt = layBelt(g, [{ x: 22, z: 11 }, { x: 22, z: 22 }])!, length = beltLength(belt);
     run(g, 20);
     expect([belt.items[0], jamStart(belt) < 1]).toEqual([length, true]);
     expect(layBelt(g, [{ x: 28, z: 24 }], belt)).toBe(belt);
@@ -435,8 +436,8 @@ describe('Förderbänder', () => {
     const points = (x: number, z: number, n: number) => Array.from({ length: n * 2 }, (_, i) => (i % 2 ? z + (i - 1) / 2 : x));
     Object.assign(g.players.p1, { x: 0, z: 22 });
     const lay = (pts: number[]) => execute(g, { type: 'layBelt', playerId: 'p1', from: null, points: pts });
-    expect(lay(points(0, 18, 8))).toBe(false); // durch die Form bei z = 24,5
-    expect(lay([5, 18, 5, 25])).toBe(false); // Punkte zu weit auseinander
+    expect(lay(points(0, 18, 8))).toBe(false); // durch die Formen
+    expect(lay([12, 18, 12, 25])).toBe(false); // Punkte zu weit auseinander
     fillLayers(g, 2);
     g.shekel = 1000;
     Object.assign(g.players.p1, { x: 0, z: -36 });
@@ -448,7 +449,7 @@ describe('Förderbänder', () => {
     const g = newGame(), p = g.players.p1;
     g.shekel = 300;
     crateWith(g, 20, 10, 60);
-    const belt = layBelt(g, [{ x: 20, z: 11.6 }, { x: 20, z: 26 }])!;
+    const belt = layBelt(g, [{ x: 22, z: 11 }, { x: 22, z: 26 }])!;
     run(g, 20);
     const before = belt.items.length;
     expect(execute(g, { type: 'takeBricks', playerId: 'p1', machineId: belt.id })).toBe(true);
@@ -457,7 +458,7 @@ describe('Förderbänder', () => {
     expect(execute(g, { type: 'cutBelt', playerId: 'p1', machineId: belt.id, at: length - 4 })).toBe(true);
     expect([beltLength(belt), g.shekel]).toEqual([length - 4, money + 6]);
     expect(belt.items[0]).toBeLessThanOrEqual(length - 4);
-    Object.assign(p, { z: 12 });
+    Object.assign(p, { x: 22, z: 12 });
     execute(g, { type: 'cutBelt', playerId: 'p1', machineId: belt.id, at: 0 });
     expect(g.machines.includes(belt)).toBe(false);
   });
@@ -518,7 +519,7 @@ describe('Spielstand', () => {
       expect(benches.map((m) => m.paid)).toEqual([75, 0]);
       expect(fixed.x === BENCH_SPOT.x && fixed.z === BENCH_SPOT.z).toBe(!blocked);
       for (const m of g.machines) {
-        if (m !== fixed) expect(Math.hypot(m.x - fixed.x, m.z - fixed.z)).toBeGreaterThanOrEqual(FOOTPRINT[m.kind] + FOOTPRINT.bench);
+        if (m !== fixed) expect(gapBetween(m, fixed)).toBeGreaterThanOrEqual(0);
       }
       expect(new Set(g.machines.map((m) => m.id)).size).toBe(g.machines.length);
       expect(deserialize(serialize(g)).machines.length).toBe(g.machines.length);
@@ -546,7 +547,7 @@ describe('Spielstand', () => {
       expect(mills.length).toBe(1);
       expect(mills[0].x === TREADMILL_SPOT.x && mills[0].z === TREADMILL_SPOT.z).toBe(!blocked);
       for (const m of g.machines) {
-        if (m !== mills[0]) expect(Math.hypot(m.x - mills[0].x, m.z - mills[0].z)).toBeGreaterThanOrEqual(FOOTPRINT[m.kind] + FOOTPRINT.treadmill);
+        if (m !== mills[0]) expect(gapBetween(m, mills[0])).toBeGreaterThanOrEqual(0);
       }
       expect(g.machines.find((m) => m.kind === 'bench')).toEqual(a.machines.find((m) => m.kind === 'bench'));
       expect([g.players.p1.tempo, g.players.p1.run]).toEqual([{ level: 0, xp: 0 }, null]);
@@ -571,14 +572,14 @@ describe('Spielstand', () => {
     expect([molds.length, sum((m) => m.clay), sum((m) => m.bricks), sum((m) => m.paid)]).toEqual([9, 4 * 600, 2, 17]);
     expect(molds.filter((m) => m.dry === 0.5 && m.clay === 600).length).toBe(3);
     expect(g.players.p1.clay).toBe(1200);
-    molds.forEach((m, i) => molds.slice(i + 1).forEach((o) => expect(Math.hypot(m.x - o.x, m.z - o.z)).toBeGreaterThanOrEqual(2 * FOOTPRINT.mold)));
+    molds.forEach((m, i) => molds.slice(i + 1).forEach((o) => expect(gapBetween(m, o)).toBeGreaterThanOrEqual(0)));
     expect(serialize(deserialize(serialize(g)))).toBe(serialize(g));
   });
 
   it('ist nach Speichern und Laden derselbe und läuft gleich weiter', () => {
     const a = factory(5);
     a.shekel = 300;
-    layBelt(a, [{ x: 4, z: 21.6 }, { x: 14, z: 20 }]);
+    expect(layBelt(a, [{ x: 4, z: 21 }, { x: 14, z: 20 }])).not.toBe(null);
     run(a, 240);
     const b = deserialize(serialize(a));
     expect(serialize(b)).toBe(serialize(a));

@@ -66,6 +66,17 @@ Ein Monument wirkt erst, wenn es ganz steht. Besseres Material macht den Segen s
 
 **Bitumen.** In der Geschichte dient Erdpech als Mörtel. Später gibt es Bitumenquellen: Mit Mörtel gesetzte Ziegel zählen mehr, kosten aber eine zweite Lieferkette.
 
+## Das Raster
+
+Alles, was man platziert, liegt auf einem Raster aus 1 m großen Zellen. Man sieht es nur beim Bauen. Ein Turmblock belegt genau 3 × 3 Zellen, ein kleiner Block eines Monuments genau eine. Größen und Anschlüsse aller Gebäude stehen in `src/data/grid.ts`.
+
+- Jedes Gebäude belegt ein festes Rechteck aus Zellen, sein Modell passt hinein. Gedreht wird in 90-Grad-Schritten.
+- Bänder laufen von Zelle zu Zelle, auch auf der Treppe.
+- Ziegel gehen nur an festen Anschlüssen hinein und heraus. Blau heißt hinein, orange heißt heraus, braun heißt Lehm. Ein Pfeil auf der Zelle davor zeigt, wo noch kein Band anliegt.
+- Veredler und Werfer haben für Eingang und Ausgang je eine eigene Zelle mit Ablage, auf der die Ziegel liegen.
+- Lehm fließt nicht über Bänder. Er kommt von Hand oder aus Trichter und Schöpfwerk im Umkreis. Auch Verlader, Lager, Öfen und Wellen wirken weiter im Umkreis.
+- Karren, Sänfte und Lehmlinge bewegen sich frei.
+
 ## Die Turmform
 
 `src/sim/blueprint.ts` erzeugt die Blaupause: ein hoher, schlanker Rundturm aus geraden Quadern in einem quadratischen Raster, ohne Fenster, mit einer Terrasse, die als durchgehende Spirale nach oben läuft. Er steht rund 47 m hinter dem Arbeitsplatz am Fluss.

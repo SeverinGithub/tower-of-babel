@@ -51,9 +51,9 @@ export const CLAY = {
 export const MOLD = {
   bricks: 1, dryTime: 16, blowFactor: 3,
   /** Außenmaße des Rahmens. */
-  width: 1.5, depth: 1.16,
-  /** Die neun Formen, die von Anfang an dastehen. Der Abstand lässt den Spieler gerade noch durch. */
-  start: { xs: [-2.5, 0, 2.5], zs: [22, 24.5, 27] },
+  width: 1.94, depth: 0.94,
+  /** Die neun Formen, die von Anfang an dastehen. Dazwischen bleibt eine Zelle frei. */
+  start: { xs: [-2.5, 0.5, 3.5], zs: [23, 25, 27] },
 };
 
 export const PLAYER = {
@@ -81,12 +81,10 @@ export const GOLEM = { carry: 8, speed: 6, patience: 4, placeTime: 0.35 };
 
 export const BELT = {
   speed: 3, gap: 0.45, width: 0.7,
-  /** So nah muss eine Kiste am Anfang oder Ende stehen. */
-  crateReach: 2.5, crateCapacity: CRATE.capacity,
-  /** So nah am Ende verlängert ein neues Band das alte. */
+  /** So nah am Bandende oder an einem Anschluss rastet der Blick dort ein. */
   snap: 1.5,
-  /** Höchster Knick pro Meter und höchste Stufe pro Meter. */
-  maxTurn: 0.5, maxStep: 1.1,
+  /** Höchste Stufe von Zelle zu Zelle. */
+  maxStep: 1.1,
   maxPieces: 400,
   /** Länge am Ende, aus der Lehmlinge sich bedienen, und Umkreis für Spieler. */
   pickup: 4, playerPickup: 3,
@@ -95,7 +93,7 @@ export const BELT = {
 } as const;
 
 /** Fester Platz der Hantelbank neben den ersten Formen: rechts, wenn man vom Fluss zum Turm schaut. */
-export const BENCH_SPOT = { x: 5.8, z: 27.5, rot: -Math.PI * 0.8 };
+export const BENCH_SPOT = { x: 7, z: 27.5, rot: Math.PI };
 
 /** Hantelbank. Längen auf der Leiste gehen von 0 bis 1, `perfect` und `good` sind der erlaubte Abstand zur Mitte. */
 export const TRAINING = {
@@ -113,7 +111,7 @@ export const TRAINING = {
 } as const;
 
 /** Fester Platz des Laufbands, gleich neben der Hantelbank. */
-export const TREADMILL_SPOT = { x: 8, z: 25.9, rot: BENCH_SPOT.rot };
+export const TREADMILL_SPOT = { x: 10.5, z: 26, rot: BENCH_SPOT.rot };
 
 /** Laufband. Geschwindigkeiten in Metern pro Sekunde. */
 export const TREADMILL = {
@@ -130,12 +128,6 @@ export const TREADMILL = {
 export const STAR = { every: 200, duration: 90, factor: 30 };
 
 export const blockValue = (layer: number) => 4 + Math.floor(layer / 5);
-
-/** Platzbedarf auf dem Boden als Kreisradius. */
-export const FOOTPRINT: Record<MachineKind, number> = {
-  ...(Object.fromEntries(Object.entries(STATIONS).map(([k, s]) => [k, s.r])) as Record<StationKind, number>),
-  mold: 0.85, fan: 0.5, crate: 0.85, hopper: 0.95, golem: 0.4, bench: 1.15, treadmill: 1.2, belt: 0.35,
-};
 
 export const WORLD = {
   /** Ab hier beginnt das Lehmufer, danach das Wasser. */

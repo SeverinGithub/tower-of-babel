@@ -1,4 +1,4 @@
-import { CLAY, TREADMILL, type ItemKind } from '../data/balance';
+import { CLAY, TREADMILL, type ItemKind, type MachineKind } from '../data/balance';
 import type { Category } from '../data/buildings';
 import type { MonumentKind } from '../sim/monuments';
 
@@ -39,7 +39,7 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
   arm: { name: 'Greifarm', text: 'Braucht eine Welle. Verlädt viel mehr und weiter als der Verlader.' },
   merger: { name: 'Zusammenführung', text: 'Mehrere Bänder enden hier, eines führt weiter.' },
   splitter: { name: 'Verteiler', text: 'Verteilt die Ziegel reihum auf alle Bänder, die hier beginnen.' },
-  sorter: { name: 'Sortierer', text: 'Das erste Band bekommt eine Ziegelart, alle anderen den Rest.' },
+  sorter: { name: 'Sortierer', text: 'Vorn kommt eine Ziegelart heraus, an den Seiten der Rest.' },
   stacker: { name: 'Stapler', text: 'Sammelt 16 Ziegel und schickt sie als ganze Ladung weiter.' },
   shaft: { name: 'Welle', text: 'Leitet Drehung weiter. Stell sie zwischen Rad und Maschine.' },
   gearbox: { name: 'Getriebe', text: 'Wie eine Welle, aber mit fünf Anschlüssen.' },
@@ -111,7 +111,7 @@ export const st = {
   gold: (n: string, of: string) => `Gold: ${n} von ${of}`, heat: (p: number) => `Hitze: ${p} %`, noGold: 'Zu wenig Gold',
   still: 'Steht still: keine Drehung', needsHand: 'Hier muss jemand arbeiten', power: (load: number, cap: number, rpm: number) => `${rpm} Umdrehungen · Belastung ${load} von ${cap}`,
   overload: 'überlastet', noSource: 'Kein Antrieb angeschlossen',
-  sorter: (k: number) => `Erstes Band: ${BASE[k]} · alle anderen: der Rest`,
+  sorter: (k: number) => `Vorn: ${BASE[k]} · an den Seiten: der Rest`,
   post: (on: boolean) => (on ? 'Ein Lehmling arbeitet hier' : 'Wartet auf einen Lehmling'),
   empty: 'Leer: Ziegel hineinlegen oder ein Lager daneben stellen', tooFar: 'Kommt nicht mehr bis zur aktuellen Schicht', takes: { polishStone: 'Nimmt einfache Ziegel', polishWheel: 'Nimmt einfache Ziegel', glazeKiln: 'Nimmt nur polierte Ziegel', scribe: 'Nimmt alles ohne Schrift', sealPress: 'Nimmt alles ohne Schrift', crucible: 'Nimmt alles außer Gold' } as Partial<Record<string, string>>,
   wait: (s: number) => `Wieder bereit in ${wait(s)}`,
@@ -126,6 +126,16 @@ export const st = {
   monumentDone: (name: string) => `${name} steht! Der Segen wirkt für alle.`,
   locked: (n: string) => `ab ${n} Blöcken`, search: 'Suchen … [F]', nothing: 'Nichts gefunden.', noRecent: 'Hier erscheint, was du zuletzt gebaut hast.',
   toast: { tea: 'Tee tut gut: 10 % schneller', jar: 'Erfrischt: 15 % schneller', hearth: 'Satt: drei Ziegel mehr tragen', lounger: 'Ausgeruht: 50 % mehr XP', drum: 'Die Trommel gibt den Takt vor!', gong: 'Der Gong ruft alle zusammen!', horn: 'Das Widderhorn dröhnt über die Ebene!', quay: 'Handel abgeschlossen' } as Partial<Record<string, string>>,
+};
+
+/** Schilder an den Anschlüssen der Maschinen. */
+export const ports = {
+  color: { in: 'Blau', out: 'Orange', clay: 'Braun' },
+  clay: 'Lehm hinein', sorted: 'Eingestellte Art heraus', rest: 'Rest heraus',
+  into: (what = 'Ziegel') => `${what} hinein`, from: (what = 'Ziegel') => `${what} heraus`,
+  takes: { polishStone: 'Einfache Ziegel', polishWheel: 'Einfache Ziegel', glazeKiln: 'Polierte Ziegel', scribe: 'Unbeschriftete Ziegel', sealPress: 'Unbeschriftete Ziegel' } as Partial<Record<MachineKind, string>>,
+  gives: { polishStone: 'Polierte Ziegel', polishWheel: 'Polierte Ziegel', glazeKiln: 'Glasierte Ziegel', scribe: 'Beschriftete Ziegel', sealPress: 'Beschriftete Ziegel', crucible: 'Goldene Ziegel' } as Partial<Record<MachineKind, string>>,
+  size: (w: number, d: number) => `${w} × ${d} Felder`,
 };
 
 /** Texte der Admin-Welt. */
@@ -172,7 +182,7 @@ export const t = {
     scoop: 'Lehm schöpfen', fill: 'Form füllen', take: 'Ziegel nehmen', place: 'Ziegel setzen', train: 'Trainieren', run: 'Loslaufen',
     beltStart: 'Maustaste halten und Band ziehen · Rechtsklick: abbrechen', beltExtend: 'Maustaste halten: Band verlängern',
     beltDraw: (m: number, cost: string) => `${m} m · ${cost} Schekel · loslassen: bauen`,
-    blow: 'Rechtsklick halten: trocken pusten', build: 'Klick: bauen · R: drehen · Rechtsklick: abbrechen',
+    blow: 'Rechtsklick halten: trocken pusten', build: 'Klick: bauen · R: um 90° drehen · Rechtsklick: abbrechen',
   },
   info: {
     drying: (p: number) => `Trocknet: ${p} %`, clayNeeded: (n: number, of: number) => `Lehm: ${weight(n)} von ${weight(of)}`,
@@ -182,7 +192,8 @@ export const t = {
     remove: (n: number) => `X: abreißen (+${n})`, tooLow: 'Weiter oben geht es weiter: die Treppe hinauf',
     belt: (n: number, jam: boolean) => jam ? `Stau · ${n} Ziegel auf dem Band` : `${n} Ziegel auf dem Band`,
     beltCut: (m: number, n: number) => `X: ab hier abreißen, ${m} m (+${n})`,
-    beltBlocked: 'Hier geht es nicht weiter', beltCrate: 'Nimmt Ziegel aus der Kiste', beltNoCrate: 'Ohne Kiste am Anfang bleibt das Band leer',
+    beltBlocked: 'Hier geht es nicht weiter', beltCrate: 'Beginnt an einem Ausgang', beltNoCrate: 'Hier kommt nichts heraus: Beginne an einem orangen Pfeil',
+    beltInto: 'Endet an einem Eingang',
     beltJoin: 'Verlängert das vorhandene Band', beltMoney: 'Für mehr reicht das Geld nicht',
     noSpot: 'Alle Plätze der Schicht sind belegt',
   },
