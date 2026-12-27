@@ -79,8 +79,8 @@ export function tint(geo: THREE.BufferGeometry, color: number, surface: Surface 
   const g = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(color), n = g.attributes.position.count;
   const colors = new Float32Array(n * 3), layers = new Float32Array(n).fill(layerOf(surface)), uv = g.attributes.uv;
   for (let i = 0; i < n; i++) {
-    // Abgestoßene Kanten sind heller, wie mit trockenem Pinsel gezogen
-    const k = edge ? 1 + 0.4 * g.attributes.edge.getX(i) : 1;
+    // Kanten fangen ein wenig mehr Licht
+    const k = edge ? 1 + 0.16 * g.attributes.edge.getX(i) : 1;
     colors[i * 3] = c.r * k; colors[i * 3 + 1] = c.g * k; colors[i * 3 + 2] = c.b * k;
     if (shift) uv.setXY(i, uv.getX(i) + shift, uv.getY(i) + shift * 7.3);
   }

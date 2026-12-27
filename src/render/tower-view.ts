@@ -58,7 +58,14 @@ function tread() {
   const g = new THREE.BoxGeometry(1, 1, 1), uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.3, uv.getY(i) * (Math.floor(i / 4) === 2 || Math.floor(i / 4) === 3 ? 1.3 : 2.2));
   g.userData.mapped = true;
-  return tint(g, 0xc9975c, 'stone');
+  return tint(g, 0xb89c66, 'stone');
+}
+
+/** Zufall je Block ohne sichtbares Muster in der Fläche. */
+function scatter(n: number) {
+  let v = Math.imul(n ^ (n >>> 15) ^ 0x5bd1e995, 0x85ebca6b);
+  v = Math.imul(v ^ (v >>> 13), 0xc2b2ae35);
+  return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
 }
 
 const easeOutBack = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
@@ -126,12 +133,12 @@ export class TowerView {
     const m = this.solid;
     const index = m.count++;
     this.solidIndex.set(b.id, index);
-    // Leicht verschiedene Farbtöne, nach oben hin etwas heller
-    const h = Math.abs(Math.sin(b.id * 127.1) * 43758.5) % 1;
+    // Jeder Block hat seinen eigenen Sandton, von Ocker bis blassgelb
+    const h = scatter(b.id), s = scatter(b.id + 50000), l = scatter(b.id + 100000);
     const c = star
       ? new THREE.Color(0xffc22e)
       : kind > 0 ? brickColor(kind).clone().multiplyScalar(0.92 + h * 0.12)
-      : new THREE.Color().setHSL(0.068 + h * 0.022, 0.56 + h * 0.12, 0.47 + ((h * 7) % 1) * 0.1 + (b.layer / this.bp.layers) * 0.05);
+      : new THREE.Color().setHSL(0.104 + h * 0.028, 0.4 + s * 0.2, 0.5 + l * 0.13);
     m.setColorAt(index, c);
     m.setMatrixAt(index, this.matrix(b, animate ? 0.5 : 1));
     this.upload(m, index);

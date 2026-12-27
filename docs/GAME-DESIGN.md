@@ -96,11 +96,12 @@ Die Terrasse ist nur begehbar, wenn die Schichten darunter fertig sind. Die Trep
 
 ## Der Look
 
-Comic mit einem Schuss Realismus: glaubwürdiges Holz, Lehm und Stein, aber gemalt, mit Tuschekonturen, Licht in Stufen und Schraffur im Schatten. Der Humor steckt in den Modellen. Öfen haben ein Gesicht und das Feuer im Maul, die Ziegelpresse kaut, der Blasebalg pustet mit vollen Backen, und auf manchen Turmblöcken haben Maurer herumgekritzelt.
+Warm und gemalt, wie ein Aquarell in der Mittagssonne: goldgelbe Blöcke, jeder in einem eigenen Ton, glattes Holz in Ocker, blasser Himmel mit flachen Pinselwolken. Schatten sind weich und warm, schwarze Konturen gibt es nicht. Der Humor steckt in den Modellen. Öfen haben ein Gesicht und das Feuer im Maul, die Ziegelpresse kaut, der Blasebalg pustet mit vollen Backen, und auf manchen Turmblöcken haben Maurer herumgekritzelt.
 
 - Alle Texturen malt `src/render/comic-textures.ts` beim Start selbst. Es gibt keine Bilddateien.
 - Modelle entstehen aus `shapes.ts` und `parts.ts`. Die Farbe bestimmt das Material, Holzfarben werden also von selbst zu Holz.
-- Ein gemeinsames Material (`comic-material.ts`) zeichnet alles Feste. Die Konturen zieht `comic-pipeline.ts` in einem Durchgang über das fertige Bild, deshalb kosten sie bei 23.034 Blöcken nicht mehr als bei einem.
+- Ein gemeinsames Material (`comic-material.ts`) zeichnet alles Feste. Kontaktschatten, feine braune Kanten, Leuchten und Farbstimmung legt `comic-pipeline.ts` in einem Durchgang über das fertige Bild, deshalb kosten sie bei 23.034 Blöcken nicht mehr als bei einem.
+- Himmel und Wolken stehen in `sky.ts`, Sonne und Dunst in `world.ts`.
 - Anschlüsse behalten ihre Signalfarben, damit man sie auf einen Blick erkennt.
 
 ## Startwerte

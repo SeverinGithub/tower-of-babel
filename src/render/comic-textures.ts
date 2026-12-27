@@ -1,5 +1,5 @@
-// Malt alle Texturen des Spiels selbst, wie mit Pinsel und Tusche. Keine Bilddateien, keine fremden Vorlagen.
-// Jede Ebene ist fast grau und wird mit der Farbe des Modells malgenommen. Der Alphakanal trägt die Schraffur.
+// Malt alle Texturen des Spiels selbst, weich wie mit Wasserfarbe. Keine Bilddateien, keine fremden Vorlagen.
+// Jede Ebene ist fast grau und wird mit der Farbe des Modells malgenommen.
 import * as THREE from 'three';
 import { SURFACES, type Surface } from './shapes';
 
@@ -10,9 +10,10 @@ export const GAIN = 1 / ((BASE / 255 + 0.055) / 1.055) ** 2.4;
 
 type Ctx = CanvasRenderingContext2D;
 type Rand = () => number;
-const INK = (a: number) => `rgba(48,24,12,${a})`, LIGHT = (a: number) => `rgba(255,250,232,${a})`;
+/** Dünnes Braun statt Tusche und ein mattes Licht: So bleibt jede Zeichnung im Material zurückhaltend. */
+const INK = (a: number) => `rgba(104,66,28,${a * 0.42})`, LIGHT = (a: number) => `rgba(255,244,212,${a * 0.5})`;
 
-function random(seed: number): Rand {
+export function random(seed: number): Rand {
   let s = seed * 7919 + 13;
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
@@ -31,7 +32,7 @@ function wrap(c: Ctx, x: number, y: number, r: number, draw: () => void) {
 function blotches(c: Ctx, rnd: Rand, n: number, size: number, strength: number) {
   for (let i = 0; i < n; i++) {
     const r = size * (0.5 + rnd()), warm = rnd(), a = strength * (0.4 + rnd() * 0.6);
-    const color = warm < 0.4 ? `70,38,20` : warm < 0.75 ? `255,240,208` : warm < 0.9 ? `210,140,90` : `120,130,150`;
+    const color = warm < 0.36 ? `132,96,44` : warm < 0.72 ? `255,248,224` : warm < 0.9 ? `214,160,84` : `150,146,128`;
     wrap(c, rnd() * SIZE, rnd() * SIZE, r, () => {
       const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
       g.addColorStop(0, `rgba(${color},${a})`);
@@ -42,8 +43,8 @@ function blotches(c: Ctx, rnd: Rand, n: number, size: number, strength: number) 
     });
   }
 }
-/** Tuschestrich, der dünn beginnt, anschwillt und dünn endet. Punkte relativ zum Anfang. */
-function stroke(c: Ctx, pts: [number, number][], width: number, color: string) {
+/** Pinselstrich, der dünn beginnt, anschwillt und dünn endet. Punkte relativ zum Anfang. */
+export function stroke(c: Ctx, pts: [number, number][], width: number, color: string) {
   const left: [number, number][] = [], right: [number, number][] = [];
   pts.forEach(([x, y], i) => {
     const [ax, ay] = pts[Math.max(0, i - 1)], [bx, by] = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(bx - ax, by - ay) || 1;
@@ -75,57 +76,34 @@ function specks(c: Ctx, rnd: Rand, n: number, max: number, dark = 0.5) {
     wrap(c, x, y, r * 2, () => { c.rotate(turn); c.fillStyle = ink ? INK(dark) : LIGHT(0.5); c.beginPath(); c.ellipse(0, 0, r * 1.4, r, 0, 0, TAU); c.fill(); });
   }
 }
-/** Abgeplatzte Stelle mit Tuschekante oben und Licht unten. */
-function chip(c: Ctx, rnd: Rand, x: number, y: number, r: number) {
-  const pts = Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * TAU, q = r * (0.6 + rnd() * 0.5); return [Math.cos(a) * q, Math.sin(a) * q * 0.8] as const; });
-  wrap(c, x, y, r * 1.5, () => {
-    const path = () => { c.beginPath(); pts.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))); c.closePath(); };
-    c.save(); c.translate(1.5, 2.5); path(); c.fillStyle = LIGHT(0.6); c.fill(); c.restore();
-    path(); c.fillStyle = 'rgba(96,58,36,.5)'; c.fill();
-    c.strokeStyle = INK(0.6); c.lineWidth = 2; c.stroke();
-  });
-}
 const wave = (rnd: Rand, len: number, sway: number, n = 9): [number, number][] => {
   const p = rnd() * TAU, f = 1 + rnd() * 1.5;
   return Array.from({ length: n }, (_, i) => [Math.sin(p + (i / (n - 1)) * TAU * f * 0.5) * sway, (i / (n - 1)) * len]);
 };
 
-/** Ein Ziegel oder Turmblock: ein Bild pro Seite, mit Tuscherand, abgestoßenen Ecken und Strohhalmen im Lehm. */
+/** Ein Ziegel oder Turmblock: ein Bild pro Seite. Aquarellflecken, ein blasser Rand und eine dünne, unruhige Fuge. */
 function block(c: Ctx, rnd: Rand, border: number) {
-  blotches(c, rnd, 26, 120, 0.3);
-  for (let i = 0; i < 26; i++) {
-    const w = 60 + rnd() * 160, y = rnd() * SIZE, x = rnd() * SIZE;
-    c.save(); c.translate(x, y); c.rotate(-Math.PI / 2 + (rnd() - 0.5) * 0.16);
-    stroke(c, wave(rnd, w, 5), 4 + rnd() * 9, rnd() < 0.5 ? INK(0.1) : LIGHT(0.2)); c.restore();
+  // Große Wolken, dann kleinere weiche Flecken
+  blotches(c, rnd, 12, 260, 0.2);
+  blotches(c, rnd, 14, 110, 0.12);
+  for (let i = 0; i < 7; i++) {
+    const r = 40 + rnd() * 90, pts = Array.from({ length: 22 }, (_, k) => { const a = (k / 22) * TAU, q = r * (0.78 + 0.16 * Math.sin(a * 3 + i) + rnd() * 0.1); return [Math.cos(a) * q, Math.sin(a) * q] as const; });
+    c.save(); c.translate(rnd() * SIZE, rnd() * SIZE); c.filter = 'blur(20px)';
+    c.beginPath(); pts.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
+    c.fillStyle = i % 2 ? 'rgba(150,108,46,.1)' : 'rgba(255,250,232,.13)'; c.fill();
+    c.lineWidth = 5; c.strokeStyle = 'rgba(140,98,40,.1)'; c.stroke(); c.restore();
   }
-  for (let i = 0; i < 20; i++) {
-    c.save(); c.translate(rnd() * SIZE, rnd() * SIZE); c.rotate(rnd() * TAU);
-    const l = 12 + rnd() * 24;
-    c.lineCap = 'round'; c.strokeStyle = INK(0.55); c.lineWidth = 6; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l / 2, 5, l, 0); c.stroke();
-    c.strokeStyle = 'rgba(255,226,150,.95)'; c.lineWidth = 3; c.stroke(); c.restore();
-  }
-  specks(c, rnd, 40, 3, 0.4);
-  for (let i = 0; i < 3; i++) crack(c, rnd, 80 + rnd() * 350, 80 + rnd() * 350, 90 + rnd() * 130, rnd() * TAU, 6);
-  for (let i = 0; i < 4; i++) chip(c, rnd, 60 + rnd() * 400, 60 + rnd() * 400, 9 + rnd() * 16);
-  // Licht oben und links, Schatten unten und rechts, außen eine wackelige Tuschelinie
-  const rim = (color: string, w: number, side: 'light' | 'dark') => {
-    c.fillStyle = color;
-    const e = Array.from({ length: 15 }, (_, i) => [i / 14 * SIZE, border * 0.7 + w * (0.55 + rnd() * 0.6)]);
-    c.beginPath();
-    if (side === 'light') { c.moveTo(0, 0); c.lineTo(SIZE, 0); [...e].reverse().forEach(([x, y]) => c.lineTo(x, y)); } else { c.moveTo(0, SIZE); c.lineTo(SIZE, SIZE); [...e].reverse().forEach(([x, y]) => c.lineTo(x, SIZE - y)); }
-    c.closePath(); c.fill();
-    c.beginPath();
-    if (side === 'light') { c.moveTo(0, 0); c.lineTo(0, SIZE); [...e].reverse().forEach(([y, x]) => c.lineTo(x, y)); } else { c.moveTo(SIZE, 0); c.lineTo(SIZE, SIZE); [...e].reverse().forEach(([y, x]) => c.lineTo(SIZE - x, y)); }
-    c.closePath(); c.fill();
-  };
-  rim(LIGHT(0.26), 15, 'light');
-  rim(INK(0.26), 24, 'dark');
+  specks(c, rnd, 70, 1.6, 0.3);
+  if (rnd() < 0.6) crack(c, rnd, 100 + rnd() * 300, 100 + rnd() * 300, 60 + rnd() * 70, rnd() * TAU, 3);
   for (let k = 0; k < 4; k++) {
     c.save(); c.translate(SIZE / 2, SIZE / 2); c.rotate(k * Math.PI / 2); c.translate(-SIZE / 2, -SIZE / 2);
-    c.fillStyle = INK(0.85); c.beginPath(); c.moveTo(0, 0); c.lineTo(SIZE, 0);
-    for (let i = 14; i >= 0; i--) c.lineTo((i / 14) * SIZE, border * (0.55 + rnd() * 0.7));
-    c.closePath(); c.fill();
-    c.beginPath(); const q = border + 10 + rnd() * 22; c.moveTo(0, 0); c.lineTo(q, 0); c.lineTo(q * 0.5, q * 0.4); c.lineTo(0, q); c.closePath(); c.fill(); c.restore();
+    // Zum Rand hin etwas satter, oben ein Hauch Licht
+    const g = c.createLinearGradient(0, 0, 0, 46);
+    g.addColorStop(0, k === 0 ? 'rgba(255,246,214,.3)' : 'rgba(140,96,36,.2)'); g.addColorStop(1, 'rgba(140,96,36,0)');
+    c.fillStyle = g; c.fillRect(0, 0, SIZE, 46);
+    c.fillStyle = 'rgba(96,60,22,.5)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(SIZE, 0);
+    for (let i = 20; i >= 0; i--) c.lineTo((i / 20) * SIZE, border * (0.25 + rnd() * 0.75));
+    c.closePath(); c.fill(); c.restore();
   }
 }
 /** Was Maurer in ihrer Pause so hinterlassen: Männchen, Ziege, Handabdruck und Strichliste. */
@@ -156,36 +134,19 @@ function doodles(c: Ctx) {
 }
 
 const PAINT: Record<Surface, (c: Ctx, rnd: Rand) => void> = {
-  plain(c, rnd) { blotches(c, rnd, 24, 110, 0.16); },
+  plain(c, rnd) { blotches(c, rnd, 20, 150, 0.14); },
   wood(c, rnd) {
-    blotches(c, rnd, 18, 110, 0.26);
-    for (let i = 0; i < 70; i++) {
-      const len = 120 + rnd() * 380, w = 1.5 + rnd() ** 2 * 7, pts = wave(rnd, len, 3 + rnd() * 9), color = rnd() < 0.62 ? INK(0.16 + rnd() * 0.45) : LIGHT(0.14 + rnd() * 0.28);
-      wrap(c, rnd() * SIZE, rnd() * SIZE, len, () => stroke(c, pts, w, color));
-    }
-    for (let i = 0; i < 4; i++) {
-      const r = 14 + rnd() * 16, x = rnd() * SIZE, y = rnd() * SIZE;
-      wrap(c, x, y, r * 4, () => {
-        c.scale(0.72, 1.5);
-        c.fillStyle = 'rgba(150,96,56,.55)'; c.beginPath(); c.arc(0, 0, r * 1.5, 0, TAU); c.fill();
-        for (const k of [1.5, 1.08, 0.68]) { c.strokeStyle = INK(0.6); c.lineWidth = 2.6; c.beginPath(); c.ellipse(k, k * 2, r * k, r * k, 0, 0, TAU); c.stroke(); }
-        c.fillStyle = INK(0.85); c.beginPath(); c.arc(1, 2, r * 0.36, 0, TAU); c.fill();
-        c.strokeStyle = LIGHT(0.5); c.lineWidth = 2.5; c.beginPath(); c.arc(0, 0, r * 1.62, 2.6, 4.5); c.stroke();
-      });
-    }
-    for (let i = 0; i < 5; i++) crack(c, rnd, rnd() * SIZE, rnd() * SIZE, 70 + rnd() * 90, Math.PI / 2, 5);
+    blotches(c, rnd, 18, 150, 0.2);
+    // Breite, blasse Farbbahnen längs der Faser, dazu wenige feine Striche
+    for (let i = 0; i < 26; i++) { const len = 260 + rnd() * 300, w = 14 + rnd() * 34, p = wave(rnd, len, 5), color = rnd() < 0.5 ? INK(0.2) : LIGHT(0.26); wrap(c, rnd() * SIZE, rnd() * SIZE, len, () => stroke(c, p, w, color)); }
+    for (let i = 0; i < 20; i++) { const len = 120 + rnd() * 300, w = 1.5 + rnd() * 2.5, p = wave(rnd, len, 5); wrap(c, rnd() * SIZE, rnd() * SIZE, len, () => stroke(c, p, w, INK(0.6))); }
   },
   stone(c, rnd) {
-    blotches(c, rnd, 34, 90, 0.3);
-    // Behauene Facetten
-    for (let i = 0; i < 34; i++) {
-      const r = 24 + rnd() * 46, pts = Array.from({ length: 5 }, (_, k) => [Math.cos(k / 5 * TAU + rnd()) * r, Math.sin(k / 5 * TAU + rnd()) * r]), light = rnd() < 0.5;
-      wrap(c, rnd() * SIZE, rnd() * SIZE, r * 1.4, () => { c.fillStyle = light ? LIGHT(0.16) : INK(0.1); c.beginPath(); pts.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.fill(); });
-    }
-    for (let i = 0; i < 26; i++) { const p: [number, number][] = [[0, 0], [9, 3], [20 + rnd() * 20, 5]], x = rnd() * SIZE, y = rnd() * SIZE, a = rnd() * 0.8 + 0.3; wrap(c, x, y, 50, () => { c.rotate(a); stroke(c, p, 5, INK(0.4)); }); }
-    specks(c, rnd, 90, 3.4, 0.45);
-    for (let i = 0; i < 6; i++) crack(c, rnd, rnd() * SIZE, rnd() * SIZE, 110 + rnd() * 130, rnd() * TAU, 6);
-    for (let i = 0; i < 7; i++) chip(c, rnd, rnd() * SIZE, rnd() * SIZE, 8 + rnd() * 14);
+    blotches(c, rnd, 26, 150, 0.26);
+    // Weiche, waagerechte Schichten wie im Sandstein
+    for (let i = 0; i < 16; i++) { const len = 160 + rnd() * 260, w = 10 + rnd() * 26, p = wave(rnd, len, 9), light = rnd() < 0.5; wrap(c, rnd() * SIZE, rnd() * SIZE, len, () => { c.rotate(-Math.PI / 2); stroke(c, p, w, light ? LIGHT(0.3) : INK(0.2)); }); }
+    specks(c, rnd, 60, 2, 0.4);
+    for (let i = 0; i < 3; i++) crack(c, rnd, rnd() * SIZE, rnd() * SIZE, 90 + rnd() * 90, rnd() * TAU, 4);
   },
   clay(c, rnd) {
     blotches(c, rnd, 30, 90, 0.26);
@@ -256,9 +217,10 @@ const PAINT: Record<Surface, (c: Ctx, rnd: Rand) => void> = {
     for (let i = 0; i < 110; i++) { const r = 11 + rnd() * 15, a = rnd() * TAU; wrap(c, rnd() * SIZE, rnd() * SIZE, r + 4, () => { c.rotate(a); c.lineCap = 'round'; c.lineWidth = 5; c.strokeStyle = LIGHT(0.5); c.beginPath(); c.arc(2, 3, r, 0, 4); c.stroke(); c.lineWidth = 3.6; c.strokeStyle = INK(0.42); c.beginPath(); c.arc(0, 0, r, 0, 4); c.arc(0, 0, r * 0.45, 4, 7); c.stroke(); }); }
   },
   sand(c, rnd) {
-    blotches(c, rnd, 26, 120, 0.09);
-    for (let i = 0; i < 26; i++) { const len = 70 + rnd() * 170, p = wave(rnd, len, 8), a = Math.PI / 2 + (rnd() - 0.5) * 0.3, w = 2 + rnd() * 3; wrap(c, rnd() * SIZE, rnd() * SIZE, len, () => { c.rotate(a); stroke(c, p, w, INK(0.17)); c.translate(-5, 0); stroke(c, p, w + 2, LIGHT(0.2)); }); }
-    specks(c, rnd, 130, 1.5, 0.3);
+    blotches(c, rnd, 22, 170, 0.12);
+    // Flache Windwellen, kaum dunkler als der Sand
+    for (let i = 0; i < 20; i++) { const len = 160 + rnd() * 240, p = wave(rnd, len, 10), a = Math.PI / 2 + (rnd() - 0.5) * 0.24, w = 5 + rnd() * 9; wrap(c, rnd() * SIZE, rnd() * SIZE, len, () => { c.rotate(a); stroke(c, p, w, INK(0.14)); c.translate(-w, 0); stroke(c, p, w, LIGHT(0.22)); }); }
+    specks(c, rnd, 60, 1, 0.2);
   },
   mud(c, rnd) {
     blotches(c, rnd, 30, 90, 0.34);
@@ -275,25 +237,12 @@ const PAINT: Record<Surface, (c: Ctx, rnd: Rand) => void> = {
     c.stroke();
     for (let i = 0; i < 3; i++) crack(c, rnd, rnd() * SIZE, rnd() * SIZE, 90, rnd() * TAU, 5);
   },
-  brick(c, rnd) { block(c, rnd, 13); },
-  block(c, rnd) { block(c, rnd, 9); },
-  block2(c, rnd) { block(c, rnd, 9); },
-  block3(c, rnd) { block(c, rnd, 9); },
-  doodle(c, rnd) { block(c, rnd, 9); doodles(c); },
+  brick(c, rnd) { block(c, rnd, 7); },
+  block(c, rnd) { block(c, rnd, 5); },
+  block2(c, rnd) { block(c, rnd, 5); },
+  block3(c, rnd) { block(c, rnd, 5); },
+  doodle(c, rnd) { block(c, rnd, 5); doodles(c); },
 };
-
-/** Kreuzweise gezogene Striche für die Schattenseite, nahtlos in jeder Richtung. */
-function hatching(c: Ctx, rnd: Rand) {
-  c.fillStyle = '#000'; c.fillRect(0, 0, SIZE, SIZE);
-  const n = 20, gap = SIZE / n;
-  c.lineCap = 'round';
-  for (let i = -n; i < n; i++) for (let k = 0; k < 4; k++) {
-    if (rnd() < 0.14) continue;
-    const a = (k + rnd() * 0.15) / 4 * SIZE, b = (k + 0.86 + rnd() * 0.12) / 4 * SIZE;
-    c.strokeStyle = `rgba(255,255,255,${0.6 + rnd() * 0.4})`; c.lineWidth = 3.5 + rnd() * 4;
-    c.beginPath(); c.moveTo(a + i * gap, a); c.lineTo(b + i * gap, b); c.stroke();
-  }
-}
 
 let texture: THREE.DataArrayTexture | null = null;
 /** Alle Ebenen als eine Textur. Entsteht beim ersten Aufruf und braucht einen Browser. */
@@ -302,8 +251,6 @@ export function comicTextures() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = SIZE;
   const c = cv.getContext('2d', { willReadFrequently: true })!, layer = SIZE * SIZE * 4, data = new Uint8Array(layer * SURFACES.length);
-  hatching(c, random(99));
-  const hatch = c.getImageData(0, 0, SIZE, SIZE).data;
   SURFACES.forEach((name, i) => {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = `rgb(${BASE},${BASE},${BASE})`;
@@ -312,7 +259,6 @@ export function comicTextures() {
     const pixels = c.getImageData(0, 0, SIZE, SIZE).data, row = SIZE * 4;
     // Im Canvas liegt die erste Zeile oben, in der Textur unten
     for (let y = 0; y < SIZE; y++) data.set(pixels.subarray((SIZE - 1 - y) * row, (SIZE - y) * row), i * layer + y * row);
-    for (let k = 3; k < layer; k += 4) data[i * layer + k] = hatch[k - 3];
   });
   texture = new THREE.DataArrayTexture(data, SIZE, SIZE, SURFACES.length);
   texture.colorSpace = THREE.SRGBColorSpace;
