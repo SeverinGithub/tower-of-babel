@@ -3,15 +3,17 @@ import {
   BELT, blockValue, CLAY, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, TREADMILL, WORLD,
   type ItemKind, type MachineKind, type UpgradeKind,
 } from '../data/balance';
-import { beltCost, cutBelt, nearestPiece, planBelt, takeFromBelt } from './belts';
+import { hubSpot, joinBelts, removeCells } from './belt-edit';
+import { beltCost, beltEnd, beltLength, joinAt, nearestPiece, planBelt, takeFromBelt } from './belts';
+import { assign, crewOf, dismiss, rollStats } from './crew';
 import { covers, edgeDist, gapBetween, isMobile, sizeOf, snap } from './grid';
 import { BLOCK_HEIGHT, towerDistance } from './blueprint';
 import { newMachine, random, type Belt, type Game, type Machine, type Player, type Station } from './state';
 import { capacityOf, isStore } from './logistics';
 import { blessing, isMonument } from './monuments';
-import { bestKind, kindValue, moveBricks, removeBricks } from './stock';
+import { addBricks, bestKind, kindValue, moveBricks, removeBricks } from './stock';
 import { lift, newLift } from './training';
-import { isMill, newRun, stride } from './treadmill';
+import { newRun, stride } from './treadmill';
 import { dismount, improveCost, reachOf, storeBricks, swapBlock, useStation } from './use';
 
 export type Command =
@@ -23,7 +25,10 @@ export type Command =
   | { type: 'buyUpgrade'; playerId: string; kind: UpgradeKind }
   | { type: 'build'; playerId: string; kind: MachineKind; x: number; z: number; rot: number }
   | { type: 'layBelt'; playerId: string; from: number | null; points: number[] }
-  | { type: 'cutBelt'; playerId: string; machineId: number; at: number }
+  /** Ein Feld herausnehmen oder mit `at: null` das ganze Band. */
+  | { type: 'removeBelt'; playerId: string; machineId: number; at: number | null }
+  /** Einen freien Schaffti an die Maschine holen und wieder wegschicken. */
+  | { type: 'assign' | 'dismiss'; playerId: string; machineId: number }
   | { type: 'startTraining'; playerId: string; machineId: number }
   | { type: 'lift'; playerId: string; pos: number }
   | { type: 'stride'; playerId: string; speed: number }
@@ -75,7 +80,7 @@ const machineNear = (g: Game, p: Player, m: Machine) => m.kind === 'belt'
 
 /** Hier kann ein Spieler von Hand mitarbeiten. */
 export const canWork = (m: Machine) => isStationKind(m.kind)
-  && (STATIONS[m.kind].drive === 'hand' || (m.kind === 'rack' && (m as Station).clay >= STATIONS.rack.clay!));
+  && STATIONS[m.kind].drive === 'hand';
 
 export const atClay = (z: number) => z >= WORLD.bankZ;
 
@@ -98,13 +103,19 @@ export function canBuildAt(g: Game, kind: MachineKind, atX: number, atZ: number,
   });
 }
 
+/** Wohin ein Gebäude beim Bauen kommt. Ein Knoten auf einem Band ersetzt es dort und dreht sich passend. */
+export function placement(g: Game, kind: MachineKind, x: number, z: number, rot: number) {
+  const at = snap(kind, x, z, rot), swap = hubSpot(g, kind, at.x, at.z);
+  return { ...at, rot: swap?.rot ?? at.rot, swap, ok: swap !== null || canBuildAt(g, kind, at.x, at.z, at.rot) };
+}
+
 /** Setzt einen Block und verbucht Geld, Sternziegel und Schichtwechsel. */
 export function placeBlock(g: Game, blockId: number, by: string, kind = 0) {
   const { tower } = g;
   if (!tower.canPlace(blockId)) return false;
   const star = g.star?.blockId === blockId;
   const value = Math.round(blockValue(tower.activeLayer) * kindValue(kind) * (star ? STAR.factor : 1)
-    * (1 + blessing(g, 'lion')) * (g.machines.some((m) => m.kind === 'idol') ? 1 + REST.idol : 1));
+    * (1 + blessing(g, 'lion')));
   if (star) { g.star = null; g.stats.stars++; }
   const layer = tower.activeLayer;
   const layerDone = tower.place(blockId, kind);
@@ -199,9 +210,18 @@ export function execute(g: Game, c: Command): boolean {
     }
     case 'build': {
       const cost = price(g, c.kind);
-      if (cost === null || g.shekel < cost || !unlocked(g, c.kind) || !canBuildAt(g, c.kind, c.x, c.z, c.rot)) return false;
+      if (cost === null || g.shekel < cost || !unlocked(g, c.kind)) return false;
+      const at = placement(g, c.kind, c.x, c.z, c.rot);
+      if (!at.ok) return false;
       g.shekel -= cost;
-      g.machines.push(newMachine(g.nextId++, c.kind, c.x, c.z, c.rot, cost));
+      const built = newMachine(g.nextId++, c.kind, at.x, at.z, at.rot, cost);
+      if (built.kind === 'golem') built.stats = rollStats(g);
+      if (at.swap) {
+        const { refund, loose } = removeCells(g, at.swap.belt, at.swap.at, at.swap.at);
+        g.shekel += refund;
+        for (const k of loose) addBricks(built as Station, k);
+      }
+      g.machines.push(built);
       g.stats.bought++;
       g.stats.built++;
       const { x, z } = g.machines.at(-1)!;
@@ -222,6 +242,8 @@ export function execute(g: Game, c: Command): boolean {
         g.machines.push(belt);
         g.stats.built++;
       }
+      const end = beltEnd(belt), next = joinAt(g, end.x, end.y, end.z, belt);
+      if (next) joinBelts(g, belt, next);
       belt.rev++;
       belt.pathRev++;
       belt.paid += cost;
@@ -230,19 +252,23 @@ export function execute(g: Game, c: Command): boolean {
       g.events.push({ type: 'buy', x: path[n - 3], z: path[n - 1] });
       return true;
     }
-    case 'cutBelt': {
-      if (machine?.kind !== 'belt' || !Number.isInteger(c.at) || c.at < 0 || c.at * 3 >= machine.path.length) return false;
-      const { path } = machine, x = path[c.at * 3], z = path[c.at * 3 + 2];
-      if (!near(p, x, z, PLAYER.reach + 2)) return false;
-      const paid = cutBelt(machine, c.at < 2 ? 0 : c.at) * PRICES.belt.base;
-      machine.paid -= paid;
-      g.shekel += Math.floor(paid * REFUND);
-      if (c.at < 2) g.machines = g.machines.filter((m) => m !== machine);
+    case 'removeBelt': {
+      if (machine?.kind !== 'belt') return false;
+      const last = beltLength(machine), { at } = c;
+      if (at !== null && (!Number.isInteger(at) || at < 0 || at > last)) return false;
+      const i = (at ?? nearestPiece(machine, p.x, p.y, p.z).at) * 3, x = machine.path[i], z = machine.path[i + 2];
+      if (!near(p, x, z, reachOf(g) + 2)) return false;
+      const { refund, loose } = removeCells(g, machine, at ?? 0, at ?? last);
+      g.shekel += refund;
+      // Was dort lag, landet in den Händen, soweit Platz ist
+      if (p.clay === 0) for (const k of loose.slice(0, Math.max(0, carryLimit(g, p) - p.bricks))) addBricks(p, k);
       g.events.push({ type: 'remove', x, z });
       return true;
     }
+    case 'assign': return !!machine && assign(g, machine);
+    case 'dismiss': return !!machine && dismiss(g, machine);
     case 'startTraining': {
-      if (!machine || (machine.kind !== 'bench' && !isMill(machine)) || p.lift || p.run) return false;
+      if (!machine || (machine.kind !== 'bench' && machine.kind !== 'treadmill') || p.lift || p.run) return false;
       if (machine.kind === 'bench' ? p.training.level >= TRAINING.maxLevel : p.tempo.level >= TREADMILL.maxLevel) return false;
       if (Object.values(g.players).some((o) => (o.lift ?? o.run)?.machineId === machine.id)) return false;
       p.blowing = null;
@@ -281,6 +307,7 @@ export function execute(g: Game, c: Command): boolean {
         if (o.lift?.machineId === machine.id) o.lift = null;
         if (o.run?.machineId === machine.id) o.run = null;
       }
+      for (const o of crewOf(g, machine)) Object.assign(o, { job: null, timer: 0 });
       g.shekel += Math.floor(machine.paid * REFUND);
       g.machines = g.machines.filter((m) => m !== machine);
       g.events.push({ type: 'remove', x: machine.x, z: machine.z });

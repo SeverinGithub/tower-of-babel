@@ -43,33 +43,32 @@ export const GRID: Record<MachineKind, Layout> = {
   mold: only(2, 1), fan: only(1, 1), hopper: only(2, 2), golem: only(1, 1), bench: only(3, 2), treadmill: only(2, 3), belt: only(1, 1),
   crate: storage(2, [0, 1]),
   // Lehm und Formen
-  rack: { size: [3, 2], ports: [port('in', LEFT, 0, 1, 'clay'), port('out', RIGHT, 2, 1)] },
-  sunstone: only(1, 1), oven: only(2, 2), mudWheel: only(3, 2), bellows: only(1, 2), dredge: only(4, 3),
+  oven: only(2, 2), mudWheel: only(3, 2), bellows: only(1, 2), dredge: only(4, 3),
   clayPile: { size: [2, 2], ports: [port('in', FRONT, 0, 1, 'clay')] },
   press: { size: [4, 2], trays: [1, 1], ports: [port('in', LEFT, 0, 1, 'clay'), port('out', RIGHT, 3, 1)] },
   // Transport
-  walkway: only(2, 2), cart: only(1, 2), loader: only(1, 1), workPost: only(1, 1), store: storage(4, [1, 2]), quay: only(3, 4), arm: only(2, 2),
+  walkway: only(2, 2), cart: only(1, 2), loader: only(1, 1), store: storage(4, [1, 2]), quay: only(3, 4),
   // Bänder
   merger: node(['in', BACK], ['in', LEFT], ['in', RIGHT], ['out', FRONT]),
   splitter: node(['in', BACK], ['out', FRONT], ['out', LEFT], ['out', RIGHT]),
   sorter: node(['in', BACK], ['out', FRONT], ['out', LEFT], ['out', RIGHT]),
   stacker: node(['in', BACK], ['out', FRONT]),
   // Antrieb
-  shaft: only(1, 1), gearbox: only(1, 1), crank: only(2, 1), treadwheel: only(3, 2), highShaft: only(1, 1), cogs: only(1, 1), waterWheel: only(3, 2),
+  shaft: only(1, 1), gearbox: only(1, 1), crank: only(2, 1), treadwheel: only(3, 2), cogs: only(1, 1), waterWheel: only(3, 2),
   // Veredeln und Gold
   polishStone: refiner(3, 1, 0), polishWheel: refiner(4, 1, 0), scribe: refiner(4, 2, 1), glazeKiln: refiner(5, 3, 1), sealPress: refiner(4, 2, 1),
   crucible: refiner(4, 2, 1), coffer: only(1, 1),
   sieve: { size: [2, 1], ports: [port('in', LEFT, 0, 0, 'clay')] },
   cradle: { size: [3, 2], ports: [port('in', LEFT, 0, 1, 'clay')] },
   // Turm
-  table: only(2, 1), ramp: only(2, 4), chisel: only(2, 1), scaffold: only(2, 2), wideScaffold: only(4, 2), lift: thrower(3, 2, 1),
+  table: only(2, 1), chisel: only(2, 1), lift: thrower(3, 2, 1),
   // Monumente
   gate: monument(11, 4), procession: monument(7, 15), gardens: monument(12, 9), lion: monument(5, 15), ziggurat: monument(13, 13),
-  // Ausruhen, Trainieren und Spaß
-  royalMill: only(2, 3), tea: only(1, 1), awning: only(3, 3), hearth: only(2, 2), jar: only(1, 1), wardrobe: only(2, 1), lounger: only(1, 2),
-  drum: only(1, 1), goat: only(1, 2), gong: only(2, 1), litter: only(2, 3), horn: only(1, 2), flinger: only(2, 2),
-  catapult: thrower(3, 3, 1), trebuchet: thrower(4, 3, 1), ape: only(1, 1), storks: thrower(3, 2, 1), idol: only(3, 3),
+  // Stärken
+  awning: only(3, 3), hearth: only(2, 2), jar: only(1, 1),
+  drum: only(1, 1), goat: only(1, 2), horn: only(1, 2), flinger: only(2, 2),
+  catapult: thrower(3, 3, 1), trebuchet: thrower(4, 3, 1), storks: thrower(3, 2, 1),
 };
 
 /** Was fährt oder läuft, wird nur beim Bauen ausgerichtet und belegt danach keine Zellen. Radius in Metern. */
-export const MOBILE: Partial<Record<MachineKind | StationKind, number>> = { golem: 0.4, cart: 0.8, litter: 1 };
+export const MOBILE: Partial<Record<MachineKind | StationKind, number>> = { golem: 0.4, cart: 0.8 };

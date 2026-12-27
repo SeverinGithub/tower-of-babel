@@ -154,10 +154,10 @@ describe('Koop', () => {
     await run(g, host, 5, [guest]);
     expect(belts()[0].path.length).toBe(14 * 3);
     check();
-    guest.run({ type: 'cutBelt', playerId: 'p2', machineId: belts()[1].id, at: 9 });
+    guest.run({ type: 'removeBelt', playerId: 'p2', machineId: belts()[1].id, at: 13 });
     await settle();
     await run(g, host, 3, [guest]);
-    expect(belts()[0].path.length).toBe(10 * 3);
+    expect(belts()[0].path.length).toBe(13 * 3);
     check();
     guest.leave();
   });

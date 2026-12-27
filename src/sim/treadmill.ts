@@ -1,9 +1,5 @@
 import { TREADMILL, UPGRADE } from '../data/balance';
-import { REST } from '../data/buildings';
-import type { Game, Machine, Player, Run } from './state';
-
-/** Das feste Laufband und das königliche aus dem Baumenü. */
-export const isMill = (m: Machine) => m.kind === 'treadmill' || m.kind === 'royalMill';
+import type { Game, Player, Run } from './state';
 
 /** XP von dieser Stufe bis zur nächsten. */
 export const tempoXpForNext = (level: number) => Math.round(TREADMILL.xpBase * TREADMILL.xpGrowth ** level);
@@ -15,12 +11,8 @@ export function updateRun(p: Player, dt: number) {
   if (p.run) p.run.speed *= Math.exp(-TREADMILL.drag * dt);
 }
 
-/** XP für einen Schritt, mit Turnzeug, Ruheliege und königlichem Band. */
-export function strideXp(g: Game, p: Player, fast: boolean) {
-  const royal = g.machines.some((m) => m.id === p.run?.machineId && m.kind === 'royalMill');
-  return TREADMILL.xp[fast ? 'fast' : 'slow'] * (1 + g.upgrades.gear * UPGRADE.gear)
-    * (royal ? REST.royalXp : 1) * (g.time < p.boost.lounger ? 1 + REST.lounger.xp : 1);
-}
+/** XP für einen Schritt, mit Turnzeug. */
+export const strideXp = (g: Game, fast: boolean) => TREADMILL.xp[fast ? 'fast' : 'slow'] * (1 + g.upgrades.gear * UPGRADE.gear);
 
 /** Ein Schritt: beschleunigt das Band und gibt XP. `speed` ist das Tempo, wie der Spieler es sah. */
 export function stride(g: Game, p: Player, speed: number): boolean {
@@ -31,7 +23,7 @@ export function stride(g: Game, p: Player, speed: number): boolean {
   g.events.push({ type: 'stride', fast, by: p.id });
 
   const s = p.tempo;
-  s.xp += strideXp(g, p, fast);
+  s.xp += strideXp(g, fast);
   while (s.level < TREADMILL.maxLevel && s.xp >= tempoXpForNext(s.level)) {
     s.xp -= tempoXpForNext(s.level);
     s.level++;

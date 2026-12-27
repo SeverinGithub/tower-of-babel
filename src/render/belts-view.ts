@@ -162,8 +162,10 @@ export class BeltsView {
         return null;
       };
       const from = near('out', start), into = near('in', end);
+      // Ein einzelnes Feld hat keinen Nachbarn und richtet sich nach dem Anschluss
+      const alone = last === 0 ? from ?? (into === null ? 0 : into + Math.PI) : null;
       for (let i = 0; i <= last && straight + bends < MAX_PIECES; i++) {
-        const enter = i > 0 ? angle(i - 1) : from ?? angle(0), leave = i < last ? angle(i) : into === null ? angle(last - 1) : into + Math.PI;
+        const enter = i > 0 ? angle(i - 1) : from ?? alone ?? angle(0), leave = i < last ? angle(i) : into === null ? alone ?? angle(last - 1) : into + Math.PI;
         const turn = (quarter(leave) - quarter(enter) + 4) % 4, p = pathPoint(b.path, i), { o } = this;
         // 1: nach rechts von +z aus gesehen, 3: dieselbe Kurve rückwärts durchlaufen
         const bend = turn === 1 || turn === 3;

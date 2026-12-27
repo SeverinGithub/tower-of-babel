@@ -25,8 +25,8 @@ import { cleanCode, connectTo, isCode, openRoom } from './net/peer';
 import { cleanName } from './net/protocol';
 import { backgroundTicker } from './net/ticker';
 import { BLOCK_HEIGHT, TOWER } from './sim/blueprint';
-import { canBuildAt, carryLimit, clayLimit, execute, placeBlock, price, unlocked, type Command } from './sim/commands';
-import { snap, snapRot } from './sim/grid';
+import { carryLimit, clayLimit, execute, placeBlock, placement, price, unlocked, type Command } from './sim/commands';
+import { snapRot } from './sim/grid';
 import { movePlayer } from './sim/movement';
 import { deserialize, serialize } from './sim/save';
 import { newGame, type Game, type Machine } from './sim/state';
@@ -209,6 +209,10 @@ let build: { kind: MachineKind; rot: number } | null = null;
 let hint: BuildHint | null = null;
 let speed = 1;
 let cooldown = 0;
+/** Zeit bis zum nächsten Bandfeld, solange X gedrückt ist. */
+let tearing = 0;
+/** Der Knoten, der gerade gebaut wird, würde ein Bandfeld ersetzen. */
+let swapping = false;
 let finishTime = 0;
 /** Gerät, auf dem die Kamera liegt oder läuft, und wie weit sie dort angekommen ist (0 bis 1). */
 let seatAt: Machine | null = null, seat = 0;
@@ -310,8 +314,8 @@ function handleEvents() {
         break;
       }
       case 'use': {
-        const text = st.toast[e.kind], loud = e.kind === 'drum' || e.kind === 'gong' || e.kind === 'horn';
-        if (loud) { sound.call(e.kind as 'drum' | 'gong' | 'horn'); effects.burst(e.x, 1.4, e.z, 16, 0xffd873, 2.2, 0.1, -0.5); }
+        const text = st.toast[e.kind], loud = e.kind === 'drum' || e.kind === 'horn';
+        if (loud) { sound.call(e.kind as 'drum' | 'horn'); effects.burst(e.x, 1.4, e.z, 16, 0xffd873, 2.2, 0.1, -0.5); }
         else if (e.by === player.id) sound.take();
         if (text && (loud || e.kind === 'quay' || e.by === player.id)) ui.toast(text);
         break;
@@ -355,10 +359,17 @@ function act(aim: Aim, dt: number) {
   cooldown = Math.max(0, cooldown - dt);
   const blowing = controls.mouse.right && aim.canBlow && aim.machine ? aim.machine.id : null;
   if (blowing !== player.blowing) run({ type: 'blow', playerId: player.id, machineId: blowing });
-  if (controls.hit('KeyX') && aim.machine) {
-    const machineId = aim.machine.id;
-    run(aim.machine.kind === 'belt' ? { type: 'cutBelt', playerId: player.id, machineId, at: aim.piece } : { type: 'remove', playerId: player.id, machineId });
+  // Gedrückt halten nimmt ein Bandfeld nach dem anderen weg, aber nie aus Versehen eine Maschine
+  const tear = controls.hit('KeyX');
+  tearing = controls.keys.has('KeyX') ? tearing - dt : 0;
+  if (aim.machine && (tear || (aim.machine.kind === 'belt' && controls.keys.has('KeyX') && tearing <= 0))) {
+    const machineId = aim.machine.id, all = controls.keys.has('ShiftLeft') || controls.keys.has('ShiftRight');
+    tearing = tear ? 0.35 : 0.12;
+    if (aim.machine.kind !== 'belt') run({ type: 'remove', playerId: player.id, machineId });
+    else if (tear || !all) run({ type: 'removeBelt', playerId: player.id, machineId, at: all ? null : aim.piece });
   }
+  if (aim.machine && controls.hit('KeyC') && !run({ type: 'assign', playerId: player.id, machineId: aim.machine.id })) sound.deny();
+  if (aim.machine && controls.hit('KeyV')) run({ type: 'dismiss', playerId: player.id, machineId: aim.machine.id });
   if (controls.hit('KeyU') && aim.machine && aim.improve) run({ type: 'improve', playerId: player.id, machineId: aim.machine.id });
   if (controls.hit('KeyE')) {
     const m = aim.machine;
@@ -401,11 +412,12 @@ function actBuild(b: NonNullable<typeof build>, eye: THREE.Vector3) {
   if (controls.hit('KeyR')) b.rot = snapRot(b.rot + Math.PI / 2);
   const flat = Math.hypot(dir.x, dir.z) || 1;
   const look = onPlane(eye, dir, 0, 9) ?? { x: player.x + (dir.x / flat) * 6, z: player.z + (dir.z / flat) * 6 };
-  const at = snap(b.kind, look.x, look.z, b.rot), ok = canBuildAt(game, b.kind, at.x, at.z, at.rot);
+  const { ok, swap, ...at } = placement(game, b.kind, look.x, look.z, b.rot);
+  swapping = swap !== null;
   hint = { at, pose: { kind: b.kind, ...at }, ok };
   preview.geometry = machines.geometry(b.kind);
   preview.position.set(at.x, 0.02, at.z);
-  preview.rotation.y = b.rot;
+  preview.rotation.y = at.rot;
   preview.material.color.set(ok ? 0x9be36a : 0xff5a45);
   const r = rangeOf(b.kind);
   range.visible = !!r;
@@ -486,6 +498,7 @@ function tick(dt: number) {
 
   let aim: Aim | null = null;
   hint = null;
+  swapping = false;
   const beforeY = player.y;
   if (running) {
     if (guest) guest.update(dt);
@@ -541,7 +554,7 @@ function tick(dt: number) {
     blowTimer -= dt;
     if (blowTimer <= 0) {
       blowTimer = 0.28;
-      if (worked && worked.kind !== 'mold' && worked.kind !== 'rack') sound.work(); else sound.blow();
+      if (worked && worked.kind !== 'mold') sound.work(); else sound.blow();
       const m = worked;
       if (m) effects.burst(m.x, 0.45, m.z, 3, 0xffffff, 0.8, 0.09, -1);
     }
@@ -563,7 +576,7 @@ function tick(dt: number) {
   if (!document.hidden) tower.afterRender();
 
   if (admin) applyAdmin(game, admin);
-  ui.update(game, player, aim, build?.kind ?? null, laying ? beltTool : null);
+  ui.update(game, player, aim, build?.kind ?? null, laying ? beltTool : build && swapping ? { action: `${items[build.kind].name}: ${t.actions.build}`, info: t.info.hubSwap } : null);
   training.update(player);
   treadmill.update(game, player);
   ui.updatePops(dt, (x, y, z) => {

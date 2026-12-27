@@ -27,13 +27,13 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 | Goldener Stein: nach 200 Steinen, 90 Sekunden Zeit, 30-facher Wert | Sternziegel, gleiche Regel | Alpha |
 | Hammer mit Blaupausen-Menü | gleich | Alpha |
 | Ventilator, Lehmtrichter, Ziegelkiste | Palmwedel-Fächer, Lehmtrichter, Ziegelkiste | Alpha |
-| Shabti mit Kraft, Tempo, Ausdauer, Geschick | Lehmlinge: kleine Golems, die du selbst aus Lehm formst | Alpha: einfacher Träger, später Werte und Berufe |
+| Shabti mit Kraft, Tempo, Ausdauer, Geschick | Schafftis: kleine Golems aus Lehm mit Kraft, Tempo und Geschick. Sie tragen Ziegel oder arbeiten an einer Maschine. Ausdauer gibt es nicht | Alpha |
 | Fitnessgeräte für Kraft und Tempo | Hantelbank mit Minispiel für Kraft, Laufband mit schnellem Tippen für Tempo, beides zusätzlich zum Kauf-Upgrade | Alpha |
 | Förderbänder, Rampen, Sortierer, Trolley | Bänder in einem Zug verlegt, auch die Treppe hinauf. Rest später, dazu Aufzug an der Rampe | Fabrik |
 | Wasserrad, Tretrad, Kurbel, Wellen mit Drehzahl und Belastung | gleich | Fabrik |
 | Schwimmbagger, Schlammrad | Lehmbagger, Schöpfwerk | Fabrik |
 | Trebuchet, Katapult, Taubenschlag, Spielerschleuder | gleich, Störche statt Tauben | Chaos |
-| Trommel, Peitsche, Horn, Katze | Trommel, Gong, Horn und Ziege. Eine Peitsche gibt es bei uns nicht. Dass die Ziege Ziegel klaut, kommt noch (Issue 14) | Chaos |
+| Trommel, Peitsche, Horn, Katze | Trommel, Horn und Ziege. Eine Peitsche gibt es bei uns nicht. Dass die Ziege Ziegel klaut, kommt noch (Issue 14) | Chaos |
 | Polieren, Glasieren, Vergolden | Brennen, blau Glasieren (Ischtar-Tor), Vergolden | Veredelung |
 | Goldwäsche mit Sieb und Wiege, Schmelztiegel, Blasebalg | gleich | Veredelung |
 | Schreiberbank, Druckerpresse | Keilschrift: Ziegel selbst beschriften, Rollsiegel als Presse | Veredelung |
@@ -60,7 +60,7 @@ Ein Monument wirkt erst, wenn es ganz steht. Besseres Material macht den Segen s
 
 **Der Turm lebt.** Fertige Umrundungen bekommen Bögen mit Licht, Stoffbahnen, Marktstände, Gärten und Bewohner. Ab einer gewissen Höhe baut man durch die Wolken.
 
-**Sprachverwirrung.** Je höher der Turm, desto mehr Sprachen sprechen die Lehmlinge. Gruppen mit verschiedenen Sprachen missverstehen Aufträge auf komische Weise, etwa Ziegel im Fluss statt auf dem Turm. Dolmetscher, Schilder und Trommelsignale helfen. Das ist ein Logistikrätsel, das die Fabrik im späten Spiel frisch hält.
+**Sprachverwirrung.** Je höher der Turm, desto mehr Sprachen sprechen die Schafftis. Gruppen mit verschiedenen Sprachen missverstehen Aufträge auf komische Weise, etwa Ziegel im Fluss statt auf dem Turm. Dolmetscher, Schilder und Trommelsignale helfen. Das ist ein Logistikrätsel, das die Fabrik im späten Spiel frisch hält.
 
 **Der Neustart gehört zur Geschichte.** Ist der Turm fertig, kommt der Blitz, die Sprachen zerfallen und alle ziehen fort. Du behältst „Zungen“: dauerhafte Boni, je eine pro gemeisterter Sprache. Dann beginnt ein größerer Turm.
 
@@ -75,7 +75,8 @@ Alles, was man platziert, liegt auf einem Raster aus 1 m großen Zellen. Man sie
 - Ziegel gehen nur an festen Anschlüssen hinein und heraus. Blau heißt hinein, orange heißt heraus, braun heißt Lehm. Ein Pfeil auf der Zelle davor zeigt, wo noch kein Band anliegt.
 - Veredler und Werfer haben für Eingang und Ausgang je eine eigene Zelle mit Ablage, auf der die Ziegel liegen.
 - Lehm fließt nicht über Bänder. Er kommt von Hand oder aus Trichter und Schöpfwerk im Umkreis. Auch Verlader, Lager, Öfen und Wellen wirken weiter im Umkreis.
-- Karren, Sänfte und Lehmlinge bewegen sich frei.
+- Karren und Schafftis bewegen sich frei.
+- Vor fast jeder Maschine liegt ein Platz für Schafftis. Er belegt keine Zelle.
 
 ## Die Turmform
 
@@ -97,7 +98,7 @@ Die Terrasse ist nur begehbar, wenn die Schichten darunter fertig sind. Die Trep
 
 Die Werte stehen in `src/data/balance.ts` und `src/data/buildings.ts`, nur dort. Hier steht, was sie bewirken sollen und was wir dazu gemessen haben.
 
-Zielgefühl: erster Kauf nach etwa 2 Minuten, erste Maschine nach etwa 5, erster Lehmling nach etwa 15. Der Turm soll in rund 4 Stunden fertig sein.
+Zielgefühl: erster Kauf nach etwa 2 Minuten, erste Maschine nach etwa 5, erster Schaffti nach etwa 15. Der Turm soll in rund 4 Stunden fertig sein.
 
 Mit den aktuellen Werten braucht ein simulierter Spieler:
 
@@ -106,9 +107,9 @@ Mit den aktuellen Werten braucht ein simulierter Spieler:
 | Erster Kauf | 1,2 min |
 | Erste Maschine (Fächer) | 5 min |
 | Ziegelkiste, Lehmtrichter | 8 min, 11 min |
-| Erster Lehmling | 14 min |
+| Erster Schaffti | 14 min |
 | Halber Turm | 120 min |
-| Turm fertig, mit 50 Lehmlingen | 230 min |
+| Turm fertig, mit 50 Schafftis | 230 min |
 
 Die Handarbeit ist dabei nur als Zeitmodell gerechnet, nicht Schritt für Schritt gespielt.
 
@@ -122,22 +123,33 @@ Lehm wird in Gramm gerechnet. In eine Form passen genau 600 g, daraus wird ein Z
 
 ### Förderbänder
 
-Ein Band ist eine Linie, die man mit gehaltener Maustaste zieht, auch im Laufen. Es kostet pro Meter. Am Anfang nimmt es Ziegel aus einer Kiste im Umkreis, am Ende füllt es eine Kiste oder bleibt offen. An offenen Enden bedienen sich Spieler und Lehmlinge. Auf der Wendeltreppe wächst das Band mit dem Turm mit, indem man es verlängert. Lehmlinge bleiben dann oben, solange dort Ziegel ankommen. Rot heißt Stau. Zum Zusammenführen, Verteilen, Sortieren und Stapeln stellt man einen Knoten zwischen zwei Bänder.
+Ein Band ist eine Linie, die man mit gehaltener Maustaste zieht, auch im Laufen. Es kostet pro Meter. Am Anfang nimmt es Ziegel aus einer Kiste im Umkreis, am Ende füllt es eine Kiste oder bleibt offen. An offenen Enden bedienen sich Spieler und Schafftis. Auf der Wendeltreppe wächst das Band mit dem Turm mit, indem man es verlängert. Schafftis bleiben dann oben, solange dort Ziegel ankommen. Rot heißt Stau.
+
+X nimmt das angesehene Feld heraus, gedrückt halten eins nach dem anderen, Umschalt+X das ganze Band. Der Rest bleibt stehen. Eine Lücke schließt man, indem man das vordere Band bis zum Anfang des hinteren zieht, dann ist es wieder ein Band.
+
+Zusammenführung, Verteiler, Sortierer und Stapler setzt man einfach auf ein Band. Sie ersetzen es an dieser Stelle, drehen sich in Laufrichtung und übernehmen die Ziegel, die dort lagen. Direkt an einer Maschine muss ein Feld Band stehen bleiben, und der Stapler passt nicht in eine Kurve.
 
 ### Gebäude
 
 Alle Gebäudearten sind in einer ersten Fassung im Spiel. Preise, Zeiten und Freischaltungen stehen in `src/data/buildings.ts`. Sie sind geschätzt und noch nicht in einem ganzen Durchlauf erprobt.
 
-- **Baumenü:** zehn Kategorien, dazu „Zuletzt“ und „Du selbst“ für die eigenen Upgrades. F springt in die Suche. Gebäude schalten sich mit der Zahl gesetzter Blöcke frei.
+- **Eine Aufgabe pro Gebäude:** Sie steht in `src/data/tasks.ts` und erscheint im Baumenü und beim Ansehen, dazu, was hineingeht und herauskommt. Ein neues Gebäude braucht eine Aufgabe, die noch keins auf dieselbe Weise erfüllt. Deshalb sind in Produktion V2 sechzehn Gebäude weggefallen, darunter Formenregal, Greifarm, Arbeitsposten und Affe.
+- **Baumenü:** neun Kategorien, dazu „Zuletzt“ und „Du selbst“ für die eigenen Upgrades. F springt in die Suche. Gebäude schalten sich mit der Zahl gesetzter Blöcke frei.
 - **Ziegelarten:** einfach, poliert, glasiert, golden, jede auch beschriftet. Bessere Ziegel zahlen mehr (×1, ×2, ×5, ×30, beschriftet noch einmal ×2), zählen in der Wertung mehr und sind am Turm zu sehen.
-- **Handarbeit:** An Schleifstein, Schreiberbank, Goldsieb, Schmelztiegel, Kurbel und Tretrad hält man die rechte Maustaste. Am Arbeitsposten übernimmt das ein Lehmling, ein Affe hilft ohne Lehmling.
+- **Handarbeit:** An Schleifstein, Schreiberbank, Goldsieb, Schmelztiegel, Kurbel und Tretrad hält man die rechte Maustaste. Ein Schaffti an der Maschine übernimmt das.
 - **Antrieb:** Quellen, Wellen und Maschinen verbinden sich von allein, wenn sie nah genug stehen. Jede Quelle trägt eine bestimmte Belastung. Ein überlastetes Netz wird langsamer, bleibt aber nicht stehen.
 - **Der Weg nach oben:** Der Aufzug reicht bis Schicht 26, Katapult und Trebuchet je nach Abstand, die Störche überallhin. Neben einem Lager laden diese Maschinen selbst nach.
 - **Gold:** ein gemeinsamer Vorrat aller Spieler. Goldtruhen vergrößern ihn.
 - **Ausbau:** Viele Maschinen lassen sich mit U dreimal verbessern.
 - **Rundboot:** Es legt regelmäßig am Anleger an und bringt jedes Mal ein anderes Angebot.
 
-Bewusst einfacher als im Vorbild: Niemand ermüdet durch Hitze. Schatten, Tee, Wasser und Essen geben stattdessen Boni.
+Bewusst einfacher als im Vorbild: Niemand ermüdet durch Hitze. Schatten, Wasser und Essen geben stattdessen Boni.
+
+### Schafftis
+
+Jeder Schaffti bekommt beim Kauf drei zufällige Werte von 1 bis 5. Ohne Platz an einer Maschine trägt er Ziegel zum Turm: Kraft heißt mehr Ziegel, Tempo schneller laufen, Geschick schneller setzen. Mit C holt man den passendsten freien an die Maschine, die man ansieht, mit V schickt man ihn zurück zum Tragen.
+
+An jeder Maschine zählt genau ein Wert. Jeder Punkt macht sie 10 % schneller. Bei Handarbeit ersetzt der Schaffti den Spieler, mit 50 bis 90 % von dessen Tempo. Welche Maschine wie viele Plätze hat und welcher Wert dort zählt, steht in `src/data/crew.ts`. Freie Plätze zeigt ein durchsichtiger Platzhalter. Das Modell der Schafftis ist vorläufig, die Werte sind geschätzt und noch nicht in einem ganzen Durchlauf erprobt.
 
 ### Hantelbank
 
@@ -145,7 +157,7 @@ Eine Bank steht von Anfang an fest neben den ersten Formen, rechts, wenn man vom
 
 ### Laufband
 
-Ein Laufband steht fest neben der Hantelbank und ist wie sie weder zu kaufen noch abzureißen. Linksklick stellt den Spieler aufs Band. Jeder Tastendruck auf W oder S ist ein Schritt und beschleunigt es, ohne Schritte wird es langsamer. Ein Schritt gibt 1 XP, ab 4 m/s sind es 2. Gedrückt halten zählt nicht. Leertaste, Q oder Rechtsklick steigen ab. Jede der 10 Stufen macht den Spieler 10 % schneller, zusätzlich zum Kauf-Upgrade „Tempo“. Ohne Training ist man bewusst langsam. Auch das Tempo gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt. Turnzeug und Ruheliege erhöhen die XP wie an der Bank. Das Königliche Laufband aus dem Baumenü spielt sich genauso und gibt 2,5-mal so viele XP.
+Ein Laufband steht fest neben der Hantelbank und ist wie sie weder zu kaufen noch abzureißen. Linksklick stellt den Spieler aufs Band. Jeder Tastendruck auf W oder S ist ein Schritt und beschleunigt es, ohne Schritte wird es langsamer. Ein Schritt gibt 1 XP, ab 4 m/s sind es 2. Gedrückt halten zählt nicht. Leertaste, Q oder Rechtsklick steigen ab. Jede der 10 Stufen macht den Spieler 10 % schneller, zusätzlich zum Kauf-Upgrade „Tempo“. Ohne Training ist man bewusst langsam. Auch das Tempo gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt. Turnzeug erhöht die XP wie an der Bank.
 
 ## Name
 

@@ -10,10 +10,10 @@ import { countOf } from '../src/sim/stock';
 describe('Admin-Welt', () => {
   it('hält Geld und Gold voll und schaltet alles frei, solange es an ist', () => {
     const g = newGame(), all = { money: true, gold: true, unlock: true };
-    expect(unlocked(g, 'idol')).toBe(false);
+    expect(unlocked(g, 'trebuchet')).toBe(false);
     applyAdmin(g, all);
     Object.assign(g.players.p1, { x: 30, z: 20 });
-    expect(execute(g, { type: 'build', playerId: 'p1', kind: 'idol', x: 30, z: 18, rot: 0 })).toBe(true);
+    expect(execute(g, { type: 'build', playerId: 'p1', kind: 'trebuchet', x: 30, z: 18, rot: 0 })).toBe(true);
     applyAdmin(g, all);
     expect([g.shekel, g.gold]).toEqual([ENDLESS, 200]);
     // Die Freischaltung wandert nicht in den Spielstand

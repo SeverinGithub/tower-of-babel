@@ -10,11 +10,11 @@ export const portColor = (p: Port) => (p.ware === 'clay' ? PORT_COLOR.clay : POR
 
 const PLATE = 0xb9a27c, RIM = 0x8f7a58;
 /** Begehbares und Bewegliches steht ohne Bodenplatte da. */
-const BARE = new Set<MachineKind>(['golem', 'cart', 'litter', 'belt', 'mold', 'walkway', 'ramp', 'scaffold', 'wideScaffold', 'gate', 'procession', 'gardens', 'lion', 'ziggurat']);
+const BARE = new Set<MachineKind>(['golem', 'cart', 'belt', 'mold', 'walkway', 'gate', 'procession', 'gardens', 'lion', 'ziggurat']);
 /** Diese werden in jede Richtung einzeln gestreckt, damit sie nahtlos aneinanderpassen. */
-const STRETCH = new Set<MachineKind>(['ramp', 'scaffold', 'wideScaffold', 'walkway']);
+const STRETCH = new Set<MachineKind>(['walkway']);
 /** Haben eigene bewegliche Teile oder feste Plätze für Spieler und behalten ihre Größe. */
-const KEEP = new Set<MachineKind>(['golem', 'belt', 'mold', 'fan', 'bench', 'treadmill', 'royalMill', 'cart', 'litter', 'gate', 'procession', 'gardens', 'lion', 'ziggurat']);
+const KEEP = new Set<MachineKind>(['golem', 'belt', 'mold', 'fan', 'bench', 'treadmill', 'cart', 'gate', 'procession', 'gardens', 'lion', 'ziggurat']);
 
 export interface Fit { sx: number; sy: number; sz: number; x: number; z: number }
 const SAME: Fit = { sx: 1, sy: 1, sz: 1, x: 0, z: 0 };

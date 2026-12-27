@@ -119,8 +119,11 @@ describe('Spielstand Version 11', () => {
   it('stellt einen echten alten Stand aufs Raster und behält Maschinen, Bänder, Geld und Ziegel', () => {
     const old = JSON.parse(text) as { machines: Machine[]; shekel: number }, g = deserialize(text);
     const count = (ms: Machine[]) => ms.reduce((n, m) => n + ('bricks' in m ? m.bricks : 0) + ('out' in m ? m.out.bricks : 0) + (m.kind === 'belt' ? m.items.length : 0), 0);
-    expect(g.machines.map((m) => [m.id, m.kind, m.paid])).toEqual(old.machines.map((m) => [m.id, m.kind, m.paid]));
-    expect([count(g.machines), g.shekel]).toEqual([count(old.machines), old.shekel]);
+    // Was es seit Version 12 nicht mehr gibt, wird zum vollen Preis erstattet, seine Ziegel wandern ins Lager
+    const kept = old.machines.filter((m) => m.kind in GRID), gone = old.machines.filter((m) => !(m.kind in GRID));
+    expect(gone.length).toBeGreaterThan(5);
+    expect(g.machines.map((m) => [m.id, m.kind, m.paid])).toEqual(kept.map((m) => [m.id, m.kind, m.paid]));
+    expect([count(g.machines), g.shekel]).toEqual([count(old.machines), old.shekel + gone.reduce((n, m) => n + m.paid, 0)]);
     allFit(g);
     const belts = g.machines.filter((m): m is Belt => m.kind === 'belt');
     expect(belts.map((b) => [beltSources(g, b.path)[0]?.kind, beltTargets(g, b)[0]?.kind])).toEqual([['crate', undefined], ['crate', 'polishWheel'], ['polishWheel', 'store']]);

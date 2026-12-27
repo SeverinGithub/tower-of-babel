@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLAY, TREADMILL, UPGRADES, WORLD, type MachineKind } from '../src/data/balance';
+import { CLAY, FAN, UPGRADES, WORLD, type MachineKind } from '../src/data/balance';
 import { BRICK, FLIGHT, GOLD, PEP, STATIONS, STATION_KINDS, TRADE, type StationKind } from '../src/data/buildings';
 import { GRID } from '../src/data/grid';
 import { GuestSession } from '../src/net/guest';
@@ -110,19 +110,10 @@ describe('Gebäude', () => {
     for (const m of g.machines) if ('bricks' in m) expect(m.bricks, m.kind).toBeGreaterThanOrEqual(0);
   });
 
-  it('trocknen: Regal füllt zwölf auf einmal, Ofen und Sonnenstele beschleunigen', () => {
-    const g = newGame(), rack = add(g, 'rack', 20, 20);
-    Object.assign(g.players.p1, { clay: 1200 });
-    expect(act(g, 'use', rack)).toBe(true);
-    expect([rack.clay, g.players.p1.clay]).toEqual([1200, 0]);
-    rack.clay = STATIONS.rack.clay!;
-    const slow = drySpeed(g, rack);
-    add(g, 'oven', 22.5, 20); add(g, 'sunstone', 20, 23);
-    expect(drySpeed(g, rack)).toBeCloseTo(slow + STATIONS.oven.dry! + STATIONS.sunstone.dry!);
-    run(g, 60);
-    expect([rack.out.bricks, rack.clay]).toEqual([12, 0]);
-    expect(act(g, 'use', rack)).toBe(true);
-    expect(g.players.p1.bricks).toBe(carryLimit(g, g.players.p1));
+  it('trocknen: Ofen und Fächer beschleunigen Formen im Umkreis', () => {
+    const g = newGame(), mold = add<Mold>(g, 'mold', 20, 20), slow = drySpeed(g, mold);
+    add(g, 'oven', 22.5, 20); add(g, 'fan', 20, 23);
+    expect(drySpeed(g, mold)).toBeCloseTo(slow + STATIONS.oven.dry! + FAN.bonus);
   });
 
   it('holen Lehm aus dem Fluss und pressen Ziegel ohne Form', () => {
@@ -182,16 +173,6 @@ describe('Veredeln und Gold', () => {
     const small = goldLimit(g);
     add(g, 'coffer', 40, 20);
     expect(goldLimit(g)).toBe(small + STATIONS.coffer.capacity!);
-  });
-
-  it('lässt einen Lehmling am Posten und einen Affen mitarbeiten', () => {
-    for (const helper of ['workPost', 'ape'] as const) {
-      const g = newGame(), stone = add(g, 'polishStone', 20, 20, stock(0, 0, 0));
-      add(g, helper, 23, 20);
-      if (helper === 'workPost') add(g, 'golem', 20, 23);
-      run(g, 25);
-      expect(countOf(stone.out, 1), helper).toBe(3);
-    }
   });
 });
 
@@ -293,7 +274,7 @@ describe('Turm, Monumente und Chaos', () => {
     }
   });
 
-  it('Trommel, Horn und Ziege treiben Lehmlinge an, Tee und Essen den Spieler', () => {
+  it('Trommel, Horn und Ziege treiben Schafftis an, Essen den Spieler', () => {
     const g = newGame(), calm = golemSpeed(g), drum = add(g, 'drum', 20, 20), hearth = add(g, 'hearth', 24, 20);
     expect(act(g, 'use', drum)).toBe(true);
     expect(golemSpeed(g)).toBeCloseTo(calm * PEP.drum.factor);
@@ -309,29 +290,19 @@ describe('Turm, Monumente und Chaos', () => {
     expect([carryLimit(g, g.players.p1), g.shekel]).toEqual([hands + 3, 0]);
   });
 
-  it('Spielerschleuder landet auf der aktiven Schicht, das Laufband trainiert Tempo', async () => {
+  it('Spielerschleuder landet auf der aktiven Schicht', async () => {
     const { movePlayer } = await import('../src/sim/movement');
     const g = newGame(), p = g.players.p1;
     for (let id = 0; id < g.tower.blueprint.layerStart[3]; id++) placeBlock(g, id, 'test');
     const cart = add(g, 'cart', 20, 21);
     Object.assign(p, { ride: cart.id, bricks: 30 });
-    const f = add(g, 'flinger', 20, 20), mill = add(g, 'royalMill', 24, 20);
+    const f = add(g, 'flinger', 20, 20);
     expect(act(g, 'use', f)).toBe(true);
     // Der Karren bleibt mit seiner Ladung unten
     expect([p.ride, p.bricks, p.bricks + cart.bricks]).toEqual([null, carryLimit(g, p), 30]);
     for (let i = 0; i < 60 * 4; i++) movePlayer(g, p, { forward: 0, right: 0, run: false, jump: false }, 1 / 60);
     expect(p.fly).toBe(null);
     expect(p.y).toBeGreaterThan(2);
-    p.y = 0;
-    expect(act(g, 'startTraining', mill)).toBe(true);
-    // Königlich gibt 2,5-mal so viel wie der Schritt auf dem einfachen Band, mit Turnzeug noch mehr
-    const step = () => { const { xp } = p.tempo; execute(g, { type: 'stride', playerId: 'p1', speed: 0 }); return p.tempo.xp - xp; };
-    expect(step()).toBeCloseTo(TREADMILL.xp.slow * 2.5);
-    g.upgrades.gear = 2;
-    expect(step()).toBeCloseTo(TREADMILL.xp.slow * 2.5 * 1.5);
-    expect(p.training.level + p.training.xp).toBe(0);
-    expect(act(g, 'remove', mill)).toBe(true);
-    expect(p.run).toBe(null);
   });
 });
 
@@ -376,7 +347,7 @@ describe('Spielstand Version 10', () => {
     const old = JSON.parse(serialize(g));
     old.version = 9;
     for (const k of ['kinds', 'gold', 'pep']) delete old[k];
-    for (const k of ['ride', 'boost', 'outfit', 'fly']) delete old.players.p1[k];
+    for (const k of ['ride', 'boost', 'fly']) delete old.players.p1[k];
     old.upgrades = { strength: 1, speed: 0, bowl: 1 };
     const b = deserialize(JSON.stringify(old));
     expect(b.machines).toEqual(g.machines);
@@ -394,14 +365,14 @@ describe('Spielstand Version 10', () => {
     old.version = 7;
     old.machines.push({ id: 99, kind: 'belt', x: 20, z: 10, rot: 0, paid: 4, path, items: [1.5, 0.5], rev: 0, pathRev: 0 });
     for (const k of ['kinds', 'gold', 'pep']) delete old[k];
-    for (const k of ['tempo', 'run', 'ride', 'boost', 'outfit', 'fly']) delete old.players.p1[k];
+    for (const k of ['tempo', 'run', 'ride', 'boost', 'fly']) delete old.players.p1[k];
     delete old.stats.placedByMachines;
     old.upgrades = { strength: 2, speed: 1, bowl: 0 };
     const b = deserialize(JSON.stringify(old));
     expect([b.shekel, b.tower.count, b.gold, b.stats.placedByMachines, b.tower.tally[0]]).toEqual([g.shekel, 700, 0, 0, 700]);
     expect((b.machines.find((m) => m.id === 99) as Belt).wares).toEqual([0, 0]);
     expect([Object.keys(b.upgrades).sort(), b.upgrades.strength]).toEqual([[...UPGRADES].sort(), 2]);
-    expect(b.players.p1).toMatchObject({ tempo: { level: 0, xp: 0 }, ride: null, outfit: 0 });
+    expect(b.players.p1).toMatchObject({ tempo: { level: 0, xp: 0 }, ride: null });
     run(b, 2);
   });
 
@@ -477,7 +448,7 @@ describe('Gebäude im Koop', () => {
 
   it('rechnet auch eine große Fabrik schnell genug', () => {
     const g = newGame();
-    const kinds: StationKind[] = ['polishWheel', 'gearbox', 'loader', 'store', 'rack', 'oven', 'shaft', 'sealPress'];
+    const kinds: StationKind[] = ['polishWheel', 'gearbox', 'loader', 'store', 'press', 'oven', 'shaft', 'sealPress'];
     for (let i = 0; i < 240; i++) add(g, kinds[i % 8], -70 + (i % 40) * 3.5, 6 + Math.floor(i / 40) * 4, STATIONS[kinds[i % 8]].capacity ? { bricks: 40 } : {});
     for (let i = 0; i < 30; i++) add(g, 'golem', i, 20);
     run(g, 1);

@@ -66,7 +66,7 @@ function label(name: string) {
   return s;
 }
 
-interface View { root: THREE.Group; stack: THREE.Mesh[]; tag: THREE.Sprite; name: string; body: THREE.Mesh; hands: THREE.Mesh; walk: number; lie: number; outfit: number }
+interface View { root: THREE.Group; stack: THREE.Mesh[]; tag: THREE.Sprite; name: string; body: THREE.Mesh; hands: THREE.Mesh; walk: number; lie: number }
 
 /** Zeichnet die anderen Spieler mit Namen und Ziegelstapel. */
 export class PlayersView {
@@ -76,9 +76,9 @@ export class PlayersView {
   private readonly hands = handsGeometry();
   private readonly bricks = Array.from({ length: 8 }, (_, k) => tint(new THREE.BoxGeometry(0.4, 0.22, 0.34), brickColor(k, 1).getHex()));
 
-  private create(id: string, name: string, outfit: number): View {
+  private create(id: string, name: string): View {
     const root = new THREE.Group();
-    const mesh = new THREE.Mesh(body(ROBES[(outfit > 0 ? outfit - 1 : Number(id.slice(1)) || 0) % ROBES.length]), this.material);
+    const mesh = new THREE.Mesh(body(ROBES[(Number(id.slice(1)) || 0) % ROBES.length]), this.material);
     mesh.castShadow = true;
     const hands = new THREE.Mesh(this.hands, this.material);
     hands.castShadow = true;
@@ -93,7 +93,7 @@ export class PlayersView {
     const tag = label(name);
     root.add(mesh, tag, ...stack);
     this.group.add(root);
-    const view = { root, stack, tag, name, body: mesh, hands, walk: 0, lie: 0, outfit };
+    const view = { root, stack, tag, name, body: mesh, hands, walk: 0, lie: 0 };
     this.views.set(id, view);
     return view;
   }
@@ -111,8 +111,8 @@ export class PlayersView {
       if (p.id === ownId) continue;
       const name = names.get(p.id) ?? '';
       let v = this.views.get(p.id);
-      if (v && (v.name !== name || v.outfit !== p.outfit)) { this.remove(p.id, v); v = undefined; }
-      if (!v) { v = this.create(p.id, name, p.outfit); v.root.position.set(p.x, p.y, p.z); v.root.rotation.y = p.yaw; }
+      if (v && v.name !== name) { this.remove(p.id, v); v = undefined; }
+      if (!v) { v = this.create(p.id, name); v.root.position.set(p.x, p.y, p.z); v.root.rotation.y = p.yaw; }
       // Wer trainiert, liegt auf der Bank oder steht auf dem Laufband statt daneben
       const bench = p.lift && g.machines.find((m) => m.id === p.lift!.machineId);
       const mill = p.run && g.machines.find((m) => m.id === p.run!.machineId);

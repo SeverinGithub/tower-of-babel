@@ -3,6 +3,7 @@ import { Tower } from './tower';
 import { BENCH_SPOT, MOLD, TREADMILL_SPOT, UPGRADES, type MachineKind, type UpgradeKind } from '../data/balance';
 import { snap } from './grid';
 import type { StationKind } from '../data/buildings';
+import { SCHAFFTI, type Stats3 } from '../data/crew';
 import type { Stock } from './stock';
 import type { LiftQuality } from './training';
 
@@ -20,12 +21,10 @@ export interface Player extends Stock {
   training: { level: number; xp: number };
   /** Läuft gerade ein Satz an der Hantelbank? */
   lift: Lift | null;
-  /** Karren oder Sänfte, die der Spieler gerade schiebt. */
+  /** Karren, den der Spieler gerade schiebt. */
   ride: number | null;
   /** Stärkungen und bis wann sie wirken. */
-  boost: { tea: number; jar: number; hearth: number; lounger: number };
-  /** Gewand aus der Kleidertruhe. 0 ist das eigene. */
-  outfit: number;
+  boost: { jar: number; hearth: number };
   /** Flug aus der Spielerschleuder. Rechnet jeder für sich selbst. */
   fly: { from: [number, number, number]; to: [number, number, number]; t: number } | null;
   /** Trainiertes Tempo: Stufe und XP seit der letzten Stufe. */
@@ -78,6 +77,9 @@ export interface Golem extends MachineBase, Stock {
   ramp: number;
   target: number | null;
   timer: number;
+  stats: Stats3;
+  /** Maschine, an der dieser Schaffti arbeitet. null: Er trägt Ziegel. */
+  job: number | null;
 }
 /** Alle übrigen Gebäude. Was die Felder bedeuten, hängt von der Art ab, siehe stations.ts. */
 export interface Station extends MachineBase, Stock {
@@ -87,7 +89,7 @@ export interface Station extends MachineBase, Stock {
   clay: number;
   /** Zeit seit dem letzten Arbeitsschritt. */
   timer: number;
-  /** Hitze am Tiegel bis 100, Trocknung im Formenregal bis 1. */
+  /** Hitze am Tiegel bis 100, Wartezeit am Stapler. */
   heat: number;
   /** Tempo der Welle, 0 heißt Stillstand. */
   speed: number;
@@ -150,7 +152,7 @@ export function newPlayer(id: string): Player {
   return {
     id, x: 0, y: 0, z: 20, vy: 0, grounded: true, yaw: Math.PI, pitch: -0.12,
     clay: 0, bricks: 0, blowing: null, training: { level: 0, xp: 0 }, lift: null, tempo: { level: 0, xp: 0 }, run: null,
-    ride: null, boost: { tea: 0, jar: 0, hearth: 0, lounger: 0 }, outfit: 0, fly: null,
+    ride: null, boost: { jar: 0, hearth: 0 }, fly: null,
   };
 }
 
@@ -165,7 +167,7 @@ export function newMachine(id: number, kind: MachineKind, atX: number, atZ: numb
     case 'bench': case 'treadmill': return { ...base, kind };
     case 'belt': return { ...base, kind, path: [x, 0, z], items: [], wares: [], rev: 0, pathRev: 0 };
     case 'hopper': return { ...base, kind, timer: 0 };
-    case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0 };
+    case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0, stats: { strength: SCHAFFTI.average, speed: SCHAFFTI.average, skill: SCHAFFTI.average }, job: null };
     default: return { ...base, kind, bricks: 0, out: { bricks: 0 }, clay: 0, timer: 0, heat: 0, speed: 0, on: false, note: 0, air: [] };
   }
 }

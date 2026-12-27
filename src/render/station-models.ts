@@ -3,13 +3,12 @@ import * as THREE from 'three';
 import type { StationKind } from '../data/buildings';
 import { GRID } from '../data/grid';
 import { isMonument } from '../sim/monuments';
-import { treadmillBody } from './treadmill';
 import { applyFit, fitFor, plate, type Fit } from './fit';
 import { box, merge, tint } from './world';
 
 type G = THREE.BufferGeometry;
 const WOOD = 0x9a6a3c, DARK = 0x6f4826, PALE = 0xc79a63, ROPE = 0xd8bd86, STONE = 0xd3bb90, ROCK = 0xa89376, CLAY = 0x7d4a2e, POT = 0xc4673a;
-const BLUE = 0x2a7fb0, TEAL = 0x2c9c98, RED = 0xc94f3d, GOLD = 0xf0b632, LEAF = 0x86b03f, WHITE = 0xf4ead4, FIRE = 0xff8a2a, INK = 0x3b2515, WATER = 0x5fb6d6;
+const BLUE = 0x2a7fb0, RED = 0xc94f3d, GOLD = 0xf0b632, LEAF = 0x86b03f, WHITE = 0xf4ead4, FIRE = 0xff8a2a, INK = 0x3b2515, WATER = 0x5fb6d6;
 
 const cyl = (rt: number, rb: number, h: number, x: number, y: number, z: number, c: number, seg = 12) =>
   tint(new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y, z), c);
@@ -63,12 +62,6 @@ const hub = (sign: G[]) => [box(1.2, 0.3, 1.2, 0, 0.15, 0, DARK), box(1.04, 0.08
 const arrow = (a: number, c: number) => tint(new THREE.ConeGeometry(0.13, 0.32, 4).rotateX(Math.PI / 2).translate(0, 0.44, 0.3).rotateY(a), c);
 
 const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'lion' | 'ziggurat'>, () => G[]> = {
-  rack: () => [...legs(1, 0.65, 0.5), ...[-0.55, 0.55].flatMap((x) => [-0.36, 0.36].flatMap((z) => trough(1, 0.26, 0.64, 0.5).map((g) => g.translate(x, 0, z))))],
-  sunstone: () => [
-    box(1.3, 0.25, 1.3, 0, 0.12, 0, ROCK), box(0.95, 0.25, 0.95, 0, 0.36, 0, STONE),
-    tint(new THREE.CylinderGeometry(0.28, 0.5, 2.5, 4).rotateY(Math.PI / 4).translate(0, 1.7, 0), STONE),
-    ball(0.36, 0, 3.2, 0, GOLD), tint(new THREE.TorusGeometry(0.5, 0.05, 6, 24).translate(0, 3.2, 0), GOLD),
-  ],
   clayPile: () => [...[0, 1, 2, 3, 4, 5, 6].map((i) => ball(0.2, Math.cos(i * 0.9) * 1.05, 0.08, Math.sin(i * 0.9) * 1.05, ROCK)), cyl(1, 1.12, 0.1, 0, 0.05, 0, DARK, 18)],
   oven: () => kiln(1, 1.4, POT, FIRE),
   mudWheel: () => [...[-1, 1].flatMap((s) => [beam([-0.8, 0, s * 0.7], [0, 1.5, s * 0.7], 0.14, DARK), beam([0.8, 0, s * 0.7], [0, 1.5, s * 0.7], 0.14, DARK)]), box(1.4, 0.12, 0.35, -0.9, 1.9, 0, PALE), box(1.9, 0.12, 1.7, 0, 0.06, 0, WOOD)],
@@ -87,7 +80,6 @@ const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'l
   walkway: () => [box(1.5, 0.06, 2.1, 0, 0.03, 0, DARK), box(1.3, 0.05, 2.08, 0, 0.07, 0, RED), ...[-0.6, 0, 0.6].map((z) => tint(new THREE.ConeGeometry(0.28, 0.42, 3).rotateX(Math.PI / 2).scale(1, 0.05, 1).translate(0, 0.1, z), GOLD))],
   cart: () => [...trough(1.1, 0.34, 1.3, 0.42), rollX(0.32, 0.1, 0.62, 0.32, 0, DARK), rollX(0.32, 0.1, -0.62, 0.32, 0, DARK), beam([0.4, 0.55, 0.6], [0.4, 0.95, 1.2], 0.07, PALE), beam([-0.4, 0.55, 0.6], [-0.4, 0.95, 1.2], 0.07, PALE), box(0.9, 0.07, 0.07, 0, 0.95, 1.2, PALE)],
   loader: () => [cyl(0.4, 0.5, 0.2, 0, 0.1, 0, ROCK), cyl(0.1, 0.13, 1.5, 0, 0.9, 0, DARK)],
-  workPost: () => [cyl(0.09, 0.11, 2.1, 0, 1.05, 0, DARK), box(0.95, 0.55, 0.08, 0, 1.75, 0.05, PALE), rollZ(0.15, 0.04, -0.2, 1.75, 0.11, RED), box(0.35, 0.07, 0.04, 0.2, 1.82, 0.11, INK), box(0.35, 0.07, 0.04, 0.2, 1.68, 0.11, INK), cyl(0.4, 0.45, 0.1, 0, 0.05, 0, ROCK)],
   store: () => [
     box(3.4, 0.2, 3.4, 0, 0.1, 0, ROCK), box(3, 0.35, 0.16, 0, 0.4, -1.42, STONE), ...[-1.42, 1.42].map((x) => box(0.16, 0.35, 3, x, 0.4, 0, STONE)),
     ...legs(1.4, 1.4, 2.5, 0.2, WOOD), box(3.5, 0.14, 3.5, 0, 2.56, 0, DARK), ...[0, 1, 2].map((i) => box(3.3 - i * 0.7, 0.16, 3.3 - i * 0.7, 0, 2.7 + i * 0.16, 0, i % 2 ? ROPE : PALE)),
@@ -96,7 +88,6 @@ const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'l
     ...[-0.9, -0.3, 0.3, 0.9].map((x) => box(0.52, 0.1, 3.6, x, 0.45, 0.4, x > 0 ? WOOD : PALE)), ...[-1.05, 1.05].flatMap((x) => [-1.1, 0.4, 1.9].map((z) => cyl(0.11, 0.13, 1.3, x, 0.4, z, DARK))),
     cyl(0.05, 0.05, 2.2, -1.05, 1.5, -1.1, DARK), box(0.75, 0.45, 0.04, -0.66, 2.3, -1.1, BLUE), pot(0.2, 0.8, -0.8, POT, 0.5), box(0.5, 0.4, 0.5, 0.75, 0.7, 0, DARK),
   ],
-  arm: () => [cyl(0.75, 0.85, 0.3, 0, 0.15, 0, ROCK, 16), cyl(0.5, 0.6, 0.35, 0, 0.45, 0, DARK), ...gearParts(0.35, 10, 0.12, GOLD).map((g) => g.translate(0, 0.55, 0.62))],
   merger: () => hub([arrow(0, GOLD)]),
   splitter: () => hub([arrow(-Math.PI / 2, GOLD), arrow(0, GOLD), arrow(Math.PI / 2, GOLD)]),
   sorter: () => hub([cyl(0.05, 0.05, 0.8, 0, 0.8, -0.3, DARK), box(0.75, 0.3, 0.06, 0, 1.2, -0.3, PALE), ...[STONE, BLUE, GOLD].map((c, i) => box(0.17, 0.17, 0.04, (i - 1) * 0.23, 1.2, -0.25, c))]),
@@ -105,7 +96,6 @@ const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'l
   gearbox: () => [box(0.55, 0.1, 0.55, 0, 0.05, 0, ROCK), box(0.55, 0.75, 0.55, 0, 0.45, 0, WOOD), box(0.62, 0.1, 0.62, 0, 0.86, 0, DARK), ...gearParts(0.2, 8, 0.06, GOLD).map((g) => g.translate(0, 0.5, 0.31))],
   crank: () => [box(0.9, 0.12, 0.7, 0, 0.06, 0, ROCK), ...[-0.3, 0.3].map((x) => box(0.12, 0.85, 0.3, x, 0.45, 0, DARK)), rollX(0.17, 0.5, 0, 0.8, 0, WOOD)],
   treadwheel: () => [box(2.6, 0.12, 1.6, 0, 0.06, 0, WOOD), ...[-1, 1].flatMap((s) => [beam([-1.1, 0, s * 0.8], [0, 1.6, s * 0.8], 0.16, DARK), beam([1.1, 0, s * 0.8], [0, 1.6, s * 0.8], 0.16, DARK)])],
-  highShaft: () => [box(0.8, 0.14, 0.8, 0, 0.07, 0, ROCK), beam([-0.35, 0, -0.35], [0, 2.4, 0], 0.1, DARK), beam([0.35, 0, -0.35], [0, 2.4, 0], 0.1, DARK), beam([0, 0, 0.4], [0, 2.4, 0], 0.1, DARK), box(0.4, 0.3, 0.4, 0, 2.4, 0, WOOD)],
   cogs: () => [box(0.9, 0.1, 0.6, 0, 0.05, 0, ROCK), ...[-0.35, 0.35].map((x) => box(0.1, 0.8, 0.3, x, 0.45, -0.2, DARK))],
   waterWheel: () => [...[-1, 1].flatMap((s) => [beam([-1, 0, s * 0.85], [0, 1.7, s * 0.85], 0.17, DARK), beam([1, 0, s * 0.85], [0, 1.7, s * 0.85], 0.17, DARK)]), box(2.7, 0.14, 1.9, 0, 0.07, 0, ROCK), box(2.1, 0.06, 1, 0, 0.16, 0, WATER)],
   polishStone: () => [...legs(0.45, 0.35, 0.6), box(1.2, 0.12, 0.9, 0, 0.62, 0, WOOD), ball(0.42, 0, 0.72, 0, ROCK, 1.1, 0.4, 0.8), pot(0.13, 0.48, -0.25, BLUE, 0.68)],
@@ -118,43 +108,23 @@ const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'l
   crucible: () => [cyl(1, 1.05, 0.35, 0, 0.18, 0, ROCK, 16), cyl(0.8, 0.6, 0.75, 0, 0.75, 0, INK, 16), cyl(0.68, 0.68, 0.06, 0, 1.12, 0, GOLD, 16), ...[0, 1, 2, 3, 4, 5].map((i) => cone(0.16, 0.4, Math.cos(i * 1.05) * 0.85, 0.5, Math.sin(i * 1.05) * 0.85, FIRE, 6))],
   cradle: () => [...trough(1.9, 0.4, 1, 0.55), ...[-0.7, 0.7].map((x) => tint(new THREE.TorusGeometry(0.6, 0.07, 6, 16, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI).translate(x, 0.65, 0), DARK)), cyl(0.45, 0.25, 0.4, -0.5, 1.15, 0, CLAY, 4), pot(0.2, 1.1, 0.4, GOLD)],
   table: () => [...legs(0.7, 0.45, 0.8), box(1.7, 0.09, 1.15, 0, 0.84, 0, WOOD), box(1.1, 0.02, 0.8, -0.15, 0.9, 0, WHITE), cone(0.22, 0.5, -0.15, 1.12, 0, STONE, 8), cyl(0.05, 0.05, 0.9, 0.62, 0.93, 0, PALE).rotateX(0)],
-  ramp: () => [
-    // Keil von z = -2,1 bis +2,1
-    tint(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-2.1, 0), new THREE.Vector2(2.1, 0), new THREE.Vector2(2.1, 2.5)]), { depth: 1.8, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(0.9, 0, 0), STONE),
-    ...[-0.86, 0.86].map((x) => beam([x, 0.1, -2.05], [x, 2.6, 2.05], 0.12, ROCK)),
-  ],
   chisel: () => [box(1.3, 0.5, 0.8, 0, 0.25, 0, ROCK), box(0.7, 0.45, 0.5, -0.15, 0.72, 0, STONE), beam([0.35, 0.55, 0.1], [0.55, 0.95, 0.1], 0.06, INK), beam([0.45, 0.56, -0.2], [0.7, 0.62, 0.3], 0.07, WOOD), box(0.24, 0.16, 0.16, 0.7, 0.64, 0.3, DARK)],
-  scaffold: () => scaffold(1.1), wideScaffold: () => scaffold(2.2),
   lift: () => [box(1.7, 0.16, 1.7, 0, 0.08, 0, ROCK), ...legs(0.65, 0.65, 4.2, 0.13, DARK), ...[1.2, 2.5, 3.8].flatMap((y) => [box(1.4, 0.09, 0.09, 0, y, 0.65, WOOD), box(1.4, 0.09, 0.09, 0, y, -0.65, WOOD), box(0.09, 0.09, 1.4, 0.65, y, 0, WOOD), box(0.09, 0.09, 1.4, -0.65, y, 0, WOOD)]), box(1.6, 0.14, 1.6, 0, 4.25, 0, WOOD), box(1, 0.1, 1, 0, 0.5, 0, PALE)],
-  royalMill: () => [treadmillBody(true)],
-  tea: () => [cyl(0.3, 0.34, 0.6, 0, 0.3, 0, WOOD), cyl(0.45, 0.45, 0.05, 0, 0.63, 0, GOLD, 18), pot(0.13, 0, 0, TEAL, 0.65), ...[0, 2.1, 4.2].map((a) => cyl(0.07, 0.05, 0.1, Math.cos(a) * 0.3, 0.7, Math.sin(a) * 0.3, WHITE))],
   awning: () => [...legs(1.2, 1, 2.2, 0.1), ...[0, 1, 2, 3, 4].map((i) => box(0.56, 0.06, 2.4, (i - 2) * 0.56, 2.25 + (i % 2) * 0.02, 0, i % 2 ? WHITE : RED)), box(2, 0.12, 0.9, 0, 0.25, 0, PALE), ...legs(0.85, 0.35, 0.22, 0.1)],
   hearth: () => [cyl(0.8, 0.85, 0.3, 0, 0.15, 0, ROCK, 14), ...[0, 1, 2, 3].map((i) => cone(0.18, 0.45, Math.cos(i * 1.57) * 0.25, 0.45, Math.sin(i * 1.57) * 0.25, FIRE, 6)), ...[0, 2.1, 4.2].map((a) => beam([Math.cos(a) * 0.75, 0.2, Math.sin(a) * 0.75], [0, 1.6, 0], 0.07, DARK)), cyl(0.4, 0.3, 0.38, 0, 0.88, 0, INK, 16), cyl(0.36, 0.36, 0.03, 0, 1.07, 0, POT, 16)],
   jar: () => [cyl(0.42, 0.45, 0.14, 0, 0.07, 0, ROCK), pot(0.42, 0, 0, POT, 0.14), cyl(0.2, 0.2, 0.02, 0, 0.95, 0, WATER)],
-  wardrobe: () => [box(1.4, 2, 0.65, 0, 1.05, 0, WOOD), box(1.5, 0.12, 0.75, 0, 2.1, 0, DARK), box(0.62, 1.7, 0.05, -0.33, 1.05, 0.34, PALE), box(0.62, 1.7, 0.05, 0.33, 1.05, 0.34, PALE), ...[-0.06, 0.06].map((x) => ball(0.045, x, 1.05, 0.39, GOLD)), box(0.3, 0.9, 0.04, 0.33, 1.2, 0.38, BLUE)],
-  lounger: () => [box(0.95, 0.1, 1.9, 0, 0.35, 0.1, ROPE), ...legs(0.4, 0.75, 0.32), box(0.95, 0.1, 0.85, 0, 0.62, -0.95, ROPE).rotateX(0), rollX(0.13, 0.8, 0, 0.78, -0.95, BLUE), box(0.95, 0.3, 0.1, 0, 0.48, -0.55, PALE)],
   drum: () => [cyl(0.6, 0.45, 0.85, 0, 0.48, 0, RED, 18), cyl(0.62, 0.62, 0.07, 0, 0.9, 0, WHITE, 18), ...[0, 1, 2, 3, 4, 5].map((i) => beam([Math.cos(i * 1.05) * 0.6, 0.88, Math.sin(i * 1.05) * 0.6], [Math.cos(i * 1.05 + 0.5) * 0.47, 0.1, Math.sin(i * 1.05 + 0.5) * 0.47], 0.035, ROPE)), beam([-0.35, 0.97, -0.1], [0.3, 1.02, 0.25], 0.05, DARK)],
   goat: () => [
     ball(0.36, 0, 0.72, 0, WHITE, 0.85, 0.85, 1.35), ...[-0.17, 0.17].flatMap((x) => [-0.3, 0.3].map((z) => cyl(0.055, 0.045, 0.5, x, 0.25, z, DARK))),
     ball(0.2, 0, 1.08, 0.52, WHITE, 0.85, 1, 1.2), ball(0.1, 0, 1, 0.72, PALE), ...[-1, 1].flatMap((s) => [beam([s * 0.08, 1.22, 0.45], [s * 0.2, 1.5, 0.3], 0.055, DARK), ball(0.035, s * 0.13, 1.13, 0.68, INK), ball(0.08, s * 0.23, 1.1, 0.42, PALE, 1.4, 0.5, 0.8)]),
     cone(0.07, 0.24, 0, 0.8, 0.7, WHITE).rotateX(0), ball(0.08, 0, 0.9, -0.5, WHITE),
   ],
-  gong: () => [...[-0.75, 0.75].map((x) => box(0.14, 2.1, 0.14, x, 1.05, 0, DARK)), box(1.9, 0.15, 0.2, 0, 2.1, 0, RED), rollZ(0.58, 0.07, 0, 1.25, 0, GOLD, 26), rollZ(0.17, 0.12, 0, 1.25, 0, POT, 18), ...[-0.3, 0.3].map((x) => box(0.03, 0.4, 0.03, x, 1.9, 0, ROPE)), box(1.8, 0.1, 0.6, 0, 0.05, 0, ROCK)],
-  litter: () => [box(1.1, 0.12, 1.3, 0, 0.5, 0, WOOD), ...[-0.6, 0.6].map((x) => rollZ(0.05, 2.9, x, 0.62, 0, GOLD)), box(0.9, 0.2, 0.8, 0, 0.66, 0.1, RED), ...[-0.5, 0.5].flatMap((x) => [-0.6, 0.6].map((z) => box(0.06, 0.5, 0.06, x, 0.25, z, DARK))), box(0.9, 0.7, 0.1, 0, 1, 0.55, RED)],
   horn: () => [box(1.1, 0.2, 1.1, 0, 0.1, 0, ROCK), beam([0, 0.2, -0.3], [0, 1.2, 0], 0.13, DARK), ...Array.from({ length: 9 }, (_, i) => { const a = i * 0.28; return ball(0.09 + i * 0.03, 0, 1.25 + Math.sin(a) * 0.7 - 0.2, -0.7 + i * 0.17, i > 6 ? GOLD : PALE); })],
   flinger: () => [box(1.5, 0.25, 1.5, 0, 0.12, 0, DARK), cyl(0.16, 0.2, 0.7, 0, 0.5, -0.45, WOOD), beam([0, 0.8, -0.6], [0, 0.45, 0.75], 0.13, LEAF), cyl(0.4, 0.3, 0.16, 0, 0.5, 0.75, ROPE), ...[-0.4, 0, 0.4].map((x) => beam([0, 0.85, -0.6], [x, 1.25, -1.1], 0.09, LEAF))],
   catapult: () => [box(1.2, 0.2, 2.4, 0, 0.45, 0, WOOD), ...[-0.68, 0.68].flatMap((x) => [-0.8, 0.8].map((z) => rollX(0.38, 0.12, x, 0.38, z, DARK))), ...[-0.5, 0.5].map((x) => box(0.14, 1.2, 0.2, x, 1.1, -0.2, DARK)), box(1.2, 0.14, 0.2, 0, 1.65, -0.2, DARK)],
   trebuchet: () => [box(2.4, 0.2, 0.3, 0, 0.1, 0.9, WOOD), box(2.4, 0.2, 0.3, 0, 0.1, -0.9, WOOD), ...[-0.8, 0.8].flatMap((x) => [box(0.24, 0.2, 3, x, 0.12, 0, DARK), beam([x, 0.1, -1.2], [x, 3, 0], 0.18, WOOD), beam([x, 0.1, 1.2], [x, 3, 0], 0.18, WOOD)]), rollX(0.1, 1.9, 0, 3, 0, INK)],
-  ape: () => [
-    ball(0.32, 0, 0.5, 0, DARK, 1, 1.2, 0.9), ball(0.22, 0, 0.5, 0.15, PALE, 1, 1.1, 0.8), ball(0.24, 0, 1.05, 0.05, DARK), ball(0.17, 0, 1.02, 0.18, PALE, 1, 0.9, 0.7),
-    ...[-1, 1].flatMap((s) => [ball(0.09, s * 0.25, 1.1, 0.03, PALE), ball(0.035, s * 0.07, 1.08, 0.29, INK), beam([s * 0.28, 0.75, 0], [s * 0.45, 0.25, 0.2], 0.1, DARK), ball(0.11, s * 0.2, 0.1, 0.15, DARK, 1, 0.7, 1.5)]), beam([0, 0.3, -0.25], [0, 0.75, -0.6], 0.07, DARK),
-  ],
   storks: () => [cyl(0.16, 0.26, 3, 0, 1.5, 0, DARK), tint(new THREE.TorusGeometry(0.75, 0.2, 8, 20).rotateX(Math.PI / 2).translate(0, 3.05, 0), PALE), cyl(0.75, 0.55, 0.14, 0, 2.95, 0, WOOD, 16), cyl(1.1, 1.2, 0.16, 0, 0.08, 0, ROCK, 14), ...[-0.3, 0.32].flatMap((x) => [ball(0.2, x, 3.4, 0, WHITE, 0.8, 0.8, 1.5), cyl(0.04, 0.05, 0.4, x, 3.65, 0.25, WHITE), ball(0.09, x, 3.87, 0.27, WHITE), beam([x, 3.86, 0.3], [x, 3.8, 0.62], 0.035, RED)])],
-  idol: () => [box(2.2, 0.35, 2.2, 0, 0.17, 0, ROCK), box(1.6, 0.35, 1.6, 0, 0.52, 0, STONE), cyl(0.4, 0.62, 1.5, 0, 1.45, 0, GOLD, 16), ball(0.36, 0, 2.5, 0, GOLD), cyl(0.3, 0.38, 0.45, 0, 2.85, 0, BLUE, 12), ...[-1, 1].map((s) => beam([s * 0.4, 2, 0], [s * 0.75, 2.9, 0.1], 0.18, GOLD)), box(0.7, 0.24, 0.34, 0, 3.05, 0.1, GOLD)],
 };
-function scaffold(w: number) {
-  return [...legs(w - 0.1, 1, 2.4, 0.12, DARK), box(w * 2, 0.12, 2.2, 0, 2.44, 0, PALE), beam([-w + 0.1, 0.2, 1], [w - 0.1, 2.2, 1], 0.08, WOOD), beam([w - 0.1, 0.2, -1], [-w + 0.1, 2.2, -1], 0.08, WOOD), ...[-1, 1].map((z) => box(w * 2, 0.09, 0.09, 0, 1.2, z, WOOD))];
-}
 
 /** Modell in seiner eigenen Größe, noch nicht auf das Raster angepasst. */
 const raw = (kind: StationKind) => {
@@ -197,7 +167,6 @@ function rawMover(kind: StationKind): Mover | null {
     case 'polishWheel': return m([rollZ(0.62, 0.3, 0, 0, 0, ROCK, 24), rollZ(0.1, 1.2, 0, 0, 0, DARK), box(0.9, 0.06, 0.32, 0, 0, 0, STONE)], [0, 1.1, 0], 'z', 5, 'on');
     case 'sealPress': return m([rollX(0.38, 1.1, 0, 0, 0, STONE, 18), ...[0, 1, 2, 3, 4, 5].map((i) => tint(new THREE.BoxGeometry(0.9, 0.06, 0.12).translate(0, 0.38, 0).rotateX(i * 1.05), INK))], [0, 1.15, 0], 'x', 3, 'on');
     case 'loader': return m([box(0.1, 0.1, 1.6, 0, 0, 0.5, WOOD), box(0.4, 0.3, 0.4, 0, -0.35, 1.2, PALE), box(0.3, 0.3, 0.3, 0, 0, -0.35, ROCK)], [0, 1.65, 0], 'y', 1.6, 'on', 1.2);
-    case 'arm': return m([beam([0, 0, 0], [0, 1.5, 0.7], 0.18, WOOD), beam([0, 1.5, 0.7], [0, 0.9, 2], 0.14, PALE), ...[-1, 0, 1].map((s) => beam([s * 0.05, 0.9, 2], [s * 0.25, 0.5, 2.05], 0.07, INK))], [0, 0.6, 0], 'y', 2, 'on', 1.5);
     case 'catapult': return m([beam([0, 0, 0.1], [0, 0.35, 1.7], 0.14, PALE), cyl(0.36, 0.22, 0.24, 0, 0.45, 1.7, DARK)], [0, 0.75, -0.6], 'x', 1.2, 'on', -0.45);
     case 'trebuchet': return m([beam([0, 0.6, -1.1], [0, -1.6, 2.9], 0.18, PALE), box(0.9, 0.9, 0.9, 0, 0.3, -1.4, ROCK), cyl(0.4, 0.25, 0.22, 0, -1.6, 2.9, ROPE)], [0, 3, 0], 'x', 0.8, 'on', -0.35);
     case 'sieve': return m([box(1.2, 0.08, 0.9, 0, 0, 0, CLAY)], [0, 0.78, 0], 'z', 9, 'on', 0.08);

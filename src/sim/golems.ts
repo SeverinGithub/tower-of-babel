@@ -2,6 +2,7 @@ import { BELT, GOLEM } from '../data/balance';
 import { beltEnd, beltLength, bricksBetween, endsInCrate, takeFromBelt } from './belts';
 import { BLOCK_HEIGHT, rampPoint, rampRadius, towerDistance, turnToAngle } from './blueprint';
 import { placeBlock } from './commands';
+import { carryOf, crewOf, placeTimeOf, slotSpot, speedOf } from './crew';
 import { halfSpan } from './grid';
 import { rampAt, stairGoal, stairStart } from './stairs';
 import type { Belt, Crate, Game, Golem, Station } from './state';
@@ -66,24 +67,35 @@ function pickSource(g: Game, m: Golem): Source | null {
 }
 
 function takeFrom(s: Source, m: Golem) {
-  const n = Math.min(GOLEM.carry, s.bricks);
+  const n = Math.min(carryOf(m), s.bricks);
   if (s.from.kind !== 'belt') { moveBricks(s.from, m, n); return; }
   const length = beltLength(s.from);
   takeFromBelt(s.from, length - BELT.pickup, length, n, m);
 }
 
-/** Ein Lehmling mit Posten bleibt dort stehen, sobald er seine Ziegel verbaut hat. */
-export function sendToPost(g: Game, m: Golem, post: { x: number; z: number }, dt: number) {
-  if (m.bricks > 0 || m.phase !== 'fetch' || onTower(g, m)) return false;
-  pace = golemSpeed(g);
-  if (Math.hypot(m.x - post.x, m.z - post.z) > 1.1) walkAround(g, m, post.x, post.z + 0.9, dt);
-  else m.timer = 1;
+/**
+ * Bringt einen Schaffti an seine Maschine und lässt ihn dort arbeiten. false, solange er noch Ziegel verbaut
+ * oder vom Turm herunterkommt, dann ist updateGolem dran.
+ */
+export function workJob(g: Game, m: Golem, dt: number) {
+  if (m.job === null) return false;
+  const at = g.machines.find((o) => o.id === m.job);
+  if (!at) { m.job = null; m.timer = 0; return false; }
+  if (m.bricks > 0 && !g.tower.finished) return false;
+  m.target = null;
+  if (onTower(g, m)) { m.phase = 'return'; return false; }
+  if (m.phase !== 'fetch') { m.phase = 'fetch'; m.timer = 0; }
+  pace = golemSpeed(g) * speedOf(m);
+  const spot = slotSpot(at, crewOf(g, at).indexOf(m));
+  if (Math.hypot(m.x - spot.x, m.z - spot.z) > 0.01 && !walkAround(g, m, spot.x, spot.z, dt)) { m.timer = 0; return true; }
+  m.rot = at.rot + Math.PI;
+  m.timer = 1;
   return true;
 }
 
 export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number) {
   const { tower } = g;
-  pace = golemSpeed(g);
+  pace = golemSpeed(g) * speedOf(m);
   const { params } = tower.blueprint;
   const rampStart = stairStart(params);
   const rampGoal = stairGoal(params, tower.activeLayer);
@@ -103,7 +115,7 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
       const x = source.x + Math.cos(a) * away, z = source.z + Math.sin(a) * away;
       if (!(up ? walk(m, x, z, dt) : walkAround(g, m, x, z, dt))) return;
       m.timer += dt;
-      const enough = source.bricks >= GOLEM.carry || (source.bricks > 0 && m.timer > GOLEM.patience);
+      const enough = source.bricks >= carryOf(m) || (source.bricks > 0 && m.timer > GOLEM.patience);
       if (!enough) return;
       takeFrom(source, m);
       m.timer = 0;
@@ -165,7 +177,7 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
     }
     case 'place': {
       m.timer += dt;
-      if (m.timer < GOLEM.placeTime) return;
+      if (m.timer < placeTimeOf(m)) return;
       m.timer = 0;
       const kind = bestKind(m);
       if (m.target !== null && placeBlock(g, m.target, 'golem', kind)) {
@@ -180,7 +192,7 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
       // Abkürzung nach unten: von Terrasse zu Terrasse hüpfen
       const r = towerDistance(params, m.x, m.z);
       const edge = params.baseRadius + 1;
-      if (r < edge && m.bricks === 0 && !tower.finished && (pickSource(g, m)?.ramp ?? null) !== null) { m.timer = 0; m.phase = 'fetch'; return; }
+      if (r < edge && m.job === null && m.bricks === 0 && !tower.finished && (pickSource(g, m)?.ramp ?? null) !== null) { m.timer = 0; m.phase = 'fetch'; return; }
       if (r < edge) {
         // Richtung Fluss springen, dort steht die Fabrik
         const a = Math.atan2(m.z - params.z + 0.5, m.x);

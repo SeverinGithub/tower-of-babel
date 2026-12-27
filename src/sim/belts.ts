@@ -43,6 +43,10 @@ export function cellFree(g: Game, x: number, y: number, z: number, path: number[
   return g.machines.every((m) => (m.kind === 'belt' ? !hits(m.path) : isMobile(m.kind) || y > 1 || !covers(m, x, z)));
 }
 
+/** Band, das genau hier beginnt und an das sich ein anderes anschließen darf. An einem Ausgang bleibt der Anfang frei. */
+export const joinAt = (g: Game, x: number, y: number, z: number, not: Belt | null = null) => g.machines.find((m): m is Belt =>
+  m.kind === 'belt' && m !== not && m.path[0] === x && m.path[2] === z && Math.abs(m.path[1] - y) < 0.5 && !beltSources(g, m.path).length);
+
 /** Anfang für ein neues Band. Nah an einem Bandende wird dieses verlängert, nah an einem Ausgang beginnt es dort. */
 export function beltStart(g: Game, at: Point): { from: Belt | null; path: number[] } | null {
   let from: Belt | null = null, dist: number = BELT.snap;
@@ -68,18 +72,21 @@ export function beltGoal(g: Game, at: Point) {
  * Zieht das angefangene Band Zelle für Zelle auf `to` zu, erst geradeaus und dann um die Ecke. Zeigt man auf
  * eine Zelle des Bandes, wird es bis dorthin kürzer. Gibt false zurück, wenn etwas im Weg ist.
  */
-export function drawBelt(g: Game, path: number[], to: { x: number; z: number }, maxPieces: number) {
+export function drawBelt(g: Game, path: number[], to: { x: number; z: number }, maxPieces: number, from: Belt | null = null) {
   const tx = cellOf(to.x), tz = cellOf(to.z);
   for (let guard = 0; guard < 40; guard++) {
     const n = path.length, x = path[n - 3], y = path[n - 2], z = path[n - 1], dx = tx - x, dz = tz - z;
     if (dx === 0 && dz === 0) return true;
     for (let i = n - 6; i >= 0 && i > n - 60; i -= 3) if (path[i] === tx && path[i + 2] === tz) { path.length = i + 3; return true; }
-    if (n / 3 > maxPieces) return false;
+    // Wo es in ein anderes Band mündet, ist Schluss
+    if (n / 3 > maxPieces || (n > 3 && joinAt(g, x, y, z, from))) return false;
     const alongX = dx !== 0 && (dz === 0 || (n >= 6 ? path[n - 6] !== x : Math.abs(dx) >= Math.abs(dz)));
     const step = (sx: number, sz: number) => {
       if (sx === 0 && sz === 0) return false;
       const h = beltHeight(g, x + sx, z + sz, y);
-      if (h === null || !cellFree(g, x + sx, h, z + sz, path)) return false;
+      if (h === null) return false;
+      const joins = x + sx === tx && z + sz === tz && joinAt(g, tx, h, tz, from);
+      if (!joins && !cellFree(g, x + sx, h, z + sz, path)) return false;
       path.push(x + sx, h, z + sz);
       return true;
     };
@@ -103,7 +110,7 @@ export function planBelt(g: Game, from: Belt | null, points: number[]): number[]
     if (n > 0 && Math.abs(x - path[n - 3]) + Math.abs(z - path[n - 1]) !== 1) return null;
     // Den Anfang sucht die Höhe selbst: erst der Boden, sonst die Treppe von oben her
     const y = beltHeight(g, x, z, n > 0 ? path[n - 2] : g.tower.surface(x, z));
-    if (y === null || !cellFree(g, x, y, z, path)) return null;
+    if (y === null || !(cellFree(g, x, y, z, path) || (n > 0 && i === points.length - 2 && joinAt(g, x, y, z, from)))) return null;
     path.push(x, y, z);
   }
   return path;
@@ -142,6 +149,9 @@ export function updateBelt(g: Game, b: Belt, dt: number) {
     if (to) { items.shift(); wares.shift(); insert(to, kind); b.rev++; }
   }
   if (items.length && items[items.length - 1] < BELT.gap) return;
+  // Ein einzelnes Feld hat keine Länge, soll aber nicht schneller sein als jedes andere Band
+  const beat = BELT.gap / BELT.speed;
+  if (b.path.length === 3 && Math.floor(g.time / beat) === Math.floor((g.time - dt) / beat)) return;
   for (const from of beltSources(g, b.path)) {
     const kind = offered(g, from, b);
     if (kind < 0) continue;
@@ -168,17 +178,6 @@ export function takeFromBelt(b: Belt, from: number, to: number, max: number, int
     b.rev++;
   }
   return n;
-}
-
-/** Schneidet das Band ab Punkt `at` ab. Gibt die Zahl der entfernten Stücke zurück. */
-export function cutBelt(b: Belt, at: number) {
-  const removed = beltLength(b) - at;
-  b.path.length = (at + 1) * 3;
-  b.wares = b.wares.filter((_, i) => b.items[i] <= at);
-  b.items = b.items.filter((d) => d <= at);
-  b.rev++;
-  b.pathRev++;
-  return removed;
 }
 
 /** Anfang des Staus in Metern. Ohne Stau die Länge des Bandes. */

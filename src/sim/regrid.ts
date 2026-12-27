@@ -27,7 +27,7 @@ export function freeSpot(g: Game, kind: MachineKind, x: number, z: number, rot: 
 }
 
 /** Ziegel, für die kein Platz mehr ist: erst in ein Lager, der Rest wird zum Wert eines Blocks ausgezahlt. */
-function giveBack(g: Game, kinds: number[]) {
+export function giveBack(g: Game, kinds: number[]) {
   for (const k of kinds) {
     const to = g.machines.find((m) => isStore(m) && m.bricks < capacityOf(m));
     if (to) addBricks(to as Station, k); else g.shekel += blockValue(g.tower.activeLayer) * kindValue(k);

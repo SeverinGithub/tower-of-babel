@@ -1,7 +1,6 @@
 // Was der Spieler an einem der vielen Gebäude sieht und tun kann.
-import { TREADMILL } from '../data/balance';
 import { GOLD, STATIONS } from '../data/buildings';
-import { num, st, t } from '../i18n/de';
+import { num, st } from '../i18n/de';
 import { canWork, isPermanent } from '../sim/commands';
 import { capacityOf, isHub, isRefiner, isStore, isThrower } from '../sim/logistics';
 import { blessing, isMonument, monumentCells } from '../sim/monuments';
@@ -13,7 +12,7 @@ import { canUse, improveCost, score, tradeOffer } from '../sim/use';
 import type { Aim } from './aim';
 
 /** Zustand in einer Zeile. */
-function describe(g: Game, p: Player, m: Station): string | null {
+function describe(g: Game, m: Station): string | null {
   const spec = STATIONS[m.kind];
   if (isMonument(m.kind)) {
     const size = monumentCells(m.kind).length;
@@ -34,21 +33,18 @@ function describe(g: Game, p: Player, m: Station): string | null {
   }
   if (spec.drive === 'shaft' && m.speed === 0) return st.still;
   switch (m.kind) {
-    case 'rack': return m.out.bricks > 0 ? null : m.clay >= spec.clay! ? st.drying(Math.floor(m.heat * 100)) : st.clay(m.clay, spec.clay!);
     case 'press': return `${st.clay(m.clay, spec.clay!)} · ${st.inOut(0, m.out.bricks)}`;
     case 'clayPile': return st.clay(m.clay, Math.round(spec.clay! * (1 + (m.level ?? 0) * 0.5)));
     case 'sieve': case 'cradle': return `${st.clay(m.clay, spec.clay!)} · ${st.gold(num(g.gold), num(goldLimit(g)))}`;
     case 'coffer': return st.gold(num(g.gold), num(goldLimit(g)));
     case 'store': case 'cart': return st.stock(m.bricks, capacityOf(m));
     case 'sorter': return st.sorter(m.note);
-    case 'workPost': return st.post(m.on);
-    case 'drum': case 'gong': case 'horn': return m.note > g.time ? st.wait(m.note - g.time) : null;
+    case 'drum': case 'horn': return m.note > g.time ? st.wait(m.note - g.time) : null;
     case 'table': { const s = score(g); return st.score(num(s.total), Math.round(s.hand * 100), Math.round(s.golden * 100)); }
     case 'quay': {
       const { wait, offer } = tradeOffer(g, m);
       return offer ? st.offer(st.goods[offer.give](num(offer.cost)), st.goods[offer.get](num(offer.amount)), wait) : st.boat(wait);
     }
-    case 'royalMill': return p.tempo.level >= TREADMILL.maxLevel ? t.treadmill.max : t.treadmill.info(p.tempo.level, TREADMILL.maxLevel);
     default: return isHub(m) ? st.stock(m.bricks, spec.capacity!) : null;
   }
 }
@@ -60,19 +56,15 @@ export function aimStation(g: Game, p: Player, m: Station, aim: Aim, refund: str
   if (how) {
     aim.action = how === 'use' ? st.use[m.kind] ?? null : st[how];
     aim.command = { type: 'use', playerId, machineId };
-  } else if (m.kind === 'royalMill' && p.tempo.level < TREADMILL.maxLevel) {
-    aim.action = t.actions.run;
-    aim.command = { type: 'startTraining', playerId, machineId };
   }
   if (canWork(m)) {
     aim.canBlow = true;
     const verb = st.workVerb[m.kind] ?? st.work;
     aim.action = aim.action ? `${aim.action} · ${verb}` : verb;
   }
-  if (m.kind === 'rack' && m.clay >= STATIONS.rack.clay!) aim.progress = m.heat;
   if (m.kind === 'crucible') aim.progress = m.heat / 100;
   const cost = improveCost(m);
-  const info = [describe(g, p, m), m.level ? st.level(m.level) : null].filter(Boolean).join(' · ');
+  const info = [describe(g, m), m.level ? st.level(m.level) : null].filter(Boolean).join(' · ');
   const keys = [
     isStore(m) && p.bricks > 0 ? st.store : null,
     cost === null ? null : st.improve((m.level ?? 0) + 1, num(cost)),

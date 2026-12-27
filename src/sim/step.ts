@@ -1,8 +1,10 @@
 import { CLAY, CRATE, HOPPER, MOLD } from '../data/balance';
 import { CART } from '../data/buildings';
 import { updateBelt } from './belts';
-import { updateGolem } from './golems';
-import { clayRoom, drySpeed, isStation, staffPosts, updatePower, updateStation } from './stations';
+import { crewGain } from './crew';
+import { updateGolem, workJob } from './golems';
+import { freshGoods } from './logistics';
+import { clayRoom, drySpeed, isStation, updatePower, updateStation } from './stations';
 import type { Game, Mold, Station } from './state';
 import { addBricks, bestKind, removeBricks } from './stock';
 
@@ -44,26 +46,24 @@ export function step(g: Game, dt = TICK) {
     if (p.ride === null) continue;
     const m = g.machines.find((o) => o.id === p.ride);
     if (!m) { p.ride = null; continue; }
-    const away = m.kind === 'litter' ? 0 : CART.reach;
-    Object.assign(m, { x: p.x - Math.sin(p.yaw) * away, z: p.z - Math.cos(p.yaw) * away, rot: p.yaw });
+    Object.assign(m, { x: p.x - Math.sin(p.yaw) * CART.reach, z: p.z - Math.cos(p.yaw) * CART.reach, rot: p.yaw });
   }
   if (Math.round(g.time / TICK) % 10 === 0) updatePower(g);
-  const posted = staffPosts(g, dt);
 
   for (const m of g.machines) {
     if (m.kind === 'hopper') {
-      m.timer += dt;
+      m.timer += dt * (1 + crewGain(g, m));
       if (m.timer < HOPPER.interval) continue;
       m.timer = 0;
       const to = g.machines.find((o): o is Mold | Station => dist(m, o) <= HOPPER.radius && o.kind !== 'clayPile' && clayRoom(o) > 0);
       if (to) to.clay += Math.min(CLAY.perMold, clayRoom(to));
     } else if (m.kind === 'crate') {
-      m.timer += dt;
+      m.timer += dt * (1 + crewGain(g, m));
       if (m.timer < CRATE.interval) continue;
       m.timer = 0;
       if (m.bricks >= CRATE.capacity) continue;
       for (const o of g.machines) {
-        const goods = o.kind === 'mold' ? o : o.kind === 'rack' || o.kind === 'press' ? o.out : null;
+        const goods = freshGoods(o);
         if (!goods || goods.bricks === 0 || dist(m, o) > CRATE.radius) continue;
         removeBricks(goods, bestKind(goods));
         addBricks(m, 0);
@@ -72,7 +72,7 @@ export function step(g: Game, dt = TICK) {
     } else if (m.kind === 'belt') {
       updateBelt(g, m, dt);
     } else if (m.kind === 'golem') {
-      if (!posted.has(m)) updateGolem(g, m, reserved, dt);
+      if (!workJob(g, m, dt)) updateGolem(g, m, reserved, dt);
     } else if (isStation(m)) {
       updateStation(g, m, dt, reserved);
     }

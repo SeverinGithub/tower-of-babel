@@ -1,12 +1,14 @@
-import { BELT, CLAY, CRATE, MOLD, PLAYER, PRICES, REFUND, TRAINING, TREADMILL, WORLD } from '../data/balance';
+import { BELT, CLAY, CRATE, MOLD, PLAYER, REFUND, TRAINING, TREADMILL, WORLD } from '../data/balance';
 import { beltLength, bricksBetween, jamStart, nearestPiece } from '../sim/belts';
 import { halfSpan, isMobile, sizeOf, type Pose } from '../sim/grid';
 import { BLOCK_HEIGHT, towerDistance } from '../sim/blueprint';
 import { carryLimit, clayLimit, isFixed, type Command } from '../sim/commands';
 import type { Game, Machine, Player, Station } from '../sim/state';
 import { STATIONS, isStationKind } from '../data/buildings';
+import { isWorking } from '../sim/crew';
 import { reachOf } from '../sim/use';
 import { st, t } from '../i18n/de';
+import { crewLine, taskLine } from './aim-crew';
 import { aimStation, swapTarget } from './aim-station';
 
 type Vec = { x: number; y: number; z: number };
@@ -77,7 +79,8 @@ function machineAt(g: Game, p: Player, eye: Vec, dir: Vec): { m: Machine; piece:
       }
       continue;
     }
-    if (m.id === p.ride) continue;
+    // Wer an einer Maschine arbeitet, steht genau vor ihr: Gemeint ist dann sie
+    if (m.id === p.ride || (m.kind === 'golem' && isWorking(m))) continue;
     if (m.kind === 'mold') {
       // Formen stehen dicht an dicht: Es zählt der Rahmen, auf den man wirklich schaut
       const hit = onPlane(eye, dir, 0.3, bestT);
@@ -107,26 +110,32 @@ function machineAt(g: Game, p: Player, eye: Vec, dir: Vec): { m: Machine; piece:
   return best;
 }
 
+/** Was der Blick trifft, dazu bei jeder Maschine dieselben Zeilen über Aufgabe und Schafftis. */
 export function computeAim(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
+  const aim = lookAt(g, p, eye, dir), m = aim.machine;
+  if (m && aim.placeId === null && m.kind !== 'mold' && !isFixed(m)) aim.info = [taskLine(m), aim.info, crewLine(g, m)].filter(Boolean).join('\n');
+  return aim;
+}
+
+function lookAt(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
   const aim: Aim = { machine: null, action: null, info: null, progress: null, command: null, canBlow: false, placeId: null, piece: 0, improve: false };
   const { tower } = g;
   const playerId = p.id;
 
   const seen = machineAt(g, p, eye, dir), m = seen?.m;
   // Mit Ziegeln in der Hand stören vorbeilaufende Lehmlinge nicht beim Bauen
-  // und ein Band auch nicht, sobald die Hände voll sind
+  // und ein Band auch nicht, sobald die Hände voll sind. Abreißen geht trotzdem.
   const full = p.bricks >= carryLimit(g, p);
-  if (m?.kind === 'belt' && !full) {
+  if (m?.kind === 'belt') {
     aim.machine = m;
     aim.piece = seen!.piece;
     const length = beltLength(m), { at } = nearestPiece(m, p.x, p.y, p.z);
-    if (bricksBetween(m, at - BELT.playerPickup, at + BELT.playerPickup) > 0) {
+    if (!full && bricksBetween(m, at - BELT.playerPickup, at + BELT.playerPickup) > 0) {
       aim.action = t.actions.take;
       aim.command = { type: 'takeBricks', playerId, machineId: m.id };
     }
-    const cut = length - (aim.piece < 2 ? 0 : aim.piece);
-    aim.info = `${t.info.belt(m.items.length, length - jamStart(m) > 5)} · ${t.info.beltCut(cut, Math.floor(cut * PRICES.belt.base * REFUND))}`;
-    return aim;
+    aim.info = `${t.info.belt(m.items.length, length - jamStart(m) > 5)} · ${t.info.beltRemove(Math.floor(m.paid * REFUND))}`;
+    if (!full) return aim;
   }
   if (m && isStationKind(m.kind)) {
     aimStation(g, p, m as Station, aim, t.info.remove(Math.floor(m.paid * REFUND)));

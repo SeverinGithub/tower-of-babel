@@ -104,7 +104,6 @@ export class StationsView {
     }
     const sin = Math.sin(m.rot), cos = Math.cos(m.rot);
     const put = (x: number, h: number, z: number, kind: number) => brick(m.x + x * cos + z * sin, y + h, m.z - x * sin + z * cos, m.rot, kind);
-    const f = fitOf(m.kind);
     if (m.kind === 'store') {
       const full = Math.min(96, Math.ceil((m.bricks / STATIONS.store.capacity!) * 96));
       const kinds = listKinds(m, m.bricks), step = kinds.length / Math.max(1, full);
@@ -119,11 +118,6 @@ export class StationsView {
     if (m.kind === 'clayPile') {
       const n = Math.min(12, Math.ceil(m.clay / (CLAY.perMold * 5)));
       for (let i = 0; i < n; i++) put(Math.cos(i * 2.4) * (0.62 - i * 0.045), 0.2 + i * 0.05, Math.sin(i * 2.4) * (0.62 - i * 0.045), -1);
-      return;
-    }
-    if (m.kind === 'rack') {
-      const kinds = m.out.bricks > 0 ? listKinds(m.out, 12) : new Array<number>(Math.min(12, Math.floor(m.clay / CLAY.perMold))).fill(-1);
-      kinds.forEach((k, i) => put((-0.86 + (i % 6) * 0.34) * f.sx, 0.68 * f.sy, (i < 6 ? -0.36 : 0.36) * f.sz, k));
       return;
     }
     if (m.kind === 'stacker' || m.kind === 'merger' || m.kind === 'splitter' || m.kind === 'sorter') {
@@ -164,5 +158,5 @@ export class StationsView {
     this.links.instanceMatrix.needsUpdate = true;
   }
 }
-const height = (m: Station) => (m.kind === 'highShaft' ? 2.4 : m.kind === 'waterWheel' ? 1.7 : m.kind === 'treadwheel' ? 1.6 : 0.78) * fitOf(m.kind).sy;
+const height = (m: Station) => (m.kind === 'waterWheel' ? 1.7 : m.kind === 'treadwheel' ? 1.6 : 0.78) * fitOf(m.kind).sy;
 export const isStation = (m: Game['machines'][number]): m is Station => isStationKind(m.kind);

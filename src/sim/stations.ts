@@ -1,14 +1,14 @@
 // Was die Gebäude in jedem Zeitschritt tun. Bedienen durch Spieler steht in use.ts.
 import { CLAY, FAN, GOLEM, MOLD, UPGRADE } from '../data/balance';
-import { CREW, FLIGHT, GOLD, REST, STATIONS, isStationKind, type StationKind } from '../data/buildings';
+import { FLIGHT, GOLD, REST, STATIONS, isStationKind, type StationKind } from '../data/buildings';
 import { BLOCK_HEIGHT } from './blueprint';
 import { placeBlock } from './commands';
-import { sendToPost } from './golems';
+import { crewGain, crewHands } from './crew';
 import { gapBetween } from './grid';
-import { accepts, capacityOf, insert, isHub, isRefiner, isStore, isThrower, levelFactor, product } from './logistics';
+import { accepts, capacityOf, freshGoods, insert, isHub, isRefiner, isStore, isThrower, levelFactor, product } from './logistics';
 import { blessing } from './monuments';
 import { powerNets } from './power';
-import type { Game, Golem, Machine, Mold, Station } from './state';
+import type { Game, Machine, Mold, Station } from './state';
 import { addBricks, baseKind, bestKind, removeBricks } from './stock';
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -24,34 +24,29 @@ export function golemSpeed(g: Game) {
 }
 
 /** Zuschlag auf das Trocknen durch Fächer, Öfen und alles andere im Umkreis. */
-export function drySpeed(g: Game, m: Mold | Station) {
+export function drySpeed(g: Game, m: Mold) {
   let speed = 1;
   for (const f of g.machines) {
-    if (f.kind === 'fan') { if (dist(f, m) <= FAN.radius) speed += FAN.bonus; continue; }
+    if (f.kind === 'fan') { if (dist(f, m) <= FAN.radius) speed += FAN.bonus * (1 + crewGain(g, f)); continue; }
     if (!isStation(f)) continue;
     const { dry, range, drive } = STATIONS[f.kind];
-    if (dry && dist(f, m) <= range!) speed += dry * levelFactor(f) * (drive === 'shaft' ? Math.min(2, f.speed) : 1);
+    if (dry && dist(f, m) <= range!) speed += dry * levelFactor(f) * (1 + crewGain(g, f)) * (drive === 'shaft' ? Math.min(2, f.speed) : 1);
   }
   speed *= (1 + blessing(g, 'gate')) * (1 + g.upgrades.lore * UPGRADE.lore);
   if (Object.values(g.players).some((p) => p.blowing === m.id)) speed *= MOLD.blowFactor + g.upgrades.breath * UPGRADE.breath;
   return speed;
 }
 
-/** Wie stark gerade jemand von Hand an der Maschine arbeitet: Spieler, Posten oder Affe. */
+/** Wie stark gerade jemand von Hand an der Maschine arbeitet. Spieler und Schafftis arbeiten zusammen. */
 function handWork(g: Game, m: Station) {
-  if (Object.values(g.players).some((p) => p.blowing === m.id)) return 1;
-  let best = 0;
-  for (const c of g.machines) {
-    if (c.kind === 'workPost' && c.on && dist(c, m) <= rangeOf(c)) best = Math.max(best, CREW.post * levelFactor(c));
-    if (c.kind === 'ape' && dist(c, m) <= rangeOf(c)) best = Math.max(best, CREW.ape);
-  }
-  return best;
+  return Number(Object.values(g.players).some((p) => p.blowing === m.id)) + crewHands(g, m);
 }
 
 /** Arbeitstempo: 0 steht, 1 ist normal. */
 export function workRate(g: Game, m: Station) {
   const { drive, cat } = STATIONS[m.kind];
-  const base = drive === 'hand' ? handWork(g, m) : drive === 'shaft' ? m.speed : drive === 'boost' ? 1 + m.speed * 0.75 : 1;
+  // Bei Handarbeit sind die Schafftis der Antrieb, sonst machen sie die Maschine schneller
+  const base = drive === 'hand' ? handWork(g, m) : (drive === 'shaft' ? m.speed : drive === 'boost' ? 1 + m.speed * 0.75 : 1) * (1 + crewGain(g, m));
   return base * levelFactor(m) * (cat === 'refine' || cat === 'gold' ? 1 + blessing(g, 'gardens') : 1);
 }
 
@@ -59,7 +54,6 @@ export function workRate(g: Game, m: Station) {
 export function clayRoom(m: Machine) {
   if (m.kind === 'mold') return m.bricks > 0 ? 0 : CLAY.perMold - m.clay;
   if (!isStation(m)) return 0;
-  if (m.kind === 'rack' && m.out.bricks > 0) return 0;
   const room = STATIONS[m.kind].clay ?? 0;
   return Math.max(0, Math.round(room * (m.kind === 'clayPile' ? levelFactor(m) : 1)) - m.clay);
 }
@@ -87,7 +81,7 @@ function refine(g: Game, m: Station, dt: number, rate: number) {
   const cost = (k: number) => (m.heat >= GOLD.hot ? GOLD.hotCost : GOLD.cost)[baseKind(k)];
   const kind = m.out.bricks >= capacityOf(m) ? -1 : bestKind(m, gilding ? (k) => g.gold >= cost(k) : undefined);
   // Der Tiegel arbeitet, solange er heiß ist
-  const speed = gilding ? Math.min(1, m.heat / 50) * levelFactor(m) * (1 + blessing(g, 'gardens')) : rate;
+  const speed = gilding ? Math.min(1, m.heat / 50) * levelFactor(m) * (1 + crewGain(g, m)) * (1 + blessing(g, 'gardens')) : rate;
   m.on = kind >= 0 && speed > 0;
   if (!m.on || !ticks(m, dt, speed)) return;
   if (gilding) g.gold -= cost(kind);
@@ -103,14 +97,13 @@ function heatUp(g: Game, m: Station, dt: number) {
   else m.heat = Math.max(0, m.heat - GOLD.loss * dt);
 }
 
-/** Verlader und Greifarm bringen Ziegel dorthin, wo sie gebraucht werden, und Fertiges ins Lager. */
+/** Der Verlader bringt Ziegel dorthin, wo sie gebraucht werden, und Fertiges ins Lager. */
 function haul(g: Game, m: Station) {
   const near = g.machines.filter((o) => dist(o, m) <= rangeOf(m));
   const stores = near.filter(isStore), works = near.filter((o): o is Station => isRefiner(o) || isThrower(o));
   let left = STATIONS[m.kind].batch!;
-  const goodsOf = (o: Machine) => (isStation(o) && (isRefiner(o) || o.kind === 'press' || o.kind === 'rack') ? o.out : null);
   for (const o of near) {
-    const goods = o.kind === 'mold' ? o : goodsOf(o);
+    const goods = isRefiner(o) ? o.out : freshGoods(o);
     while (left > 0 && goods && goods.bricks > 0) {
       const k = bestKind(goods), to = works.find((w) => w !== o && !isThrower(w) && accepts(w, k)) ?? stores.find((s) => accepts(s, k));
       if (!to) break;
@@ -155,7 +148,7 @@ function shoot(g: Game, m: Station, dt: number, reserved: Set<number>) {
   const ready = m.bricks > 0 && !tower.finished && !(m.kind === 'lift' && tower.activeLayer >= FLIGHT.liftLayer);
   m.on = ready;
   if (!ready) { m.timer = Math.min(m.timer, STATIONS[m.kind].interval!); return; }
-  if (!ticks(m, dt, levelFactor(m))) return;
+  if (!ticks(m, dt, levelFactor(m) * (1 + crewGain(g, m)))) return;
   for (let i = 0; i < STATIONS[m.kind].batch! && m.bricks > 0; i++) {
     const spot = tower.nearestFree(m.x, m.z, rangeOf(m), (id) => reserved.has(id) || id === g.star?.blockId);
     if (!spot) { m.on = i > 0; return; }
@@ -171,19 +164,6 @@ function shoot(g: Game, m: Station, dt: number, reserved: Set<number>) {
 export const outOfReach = (g: Game, m: Station) =>
   !g.tower.finished && ((m.kind === 'lift' && g.tower.activeLayer >= FLIGHT.liftLayer) || !g.tower.nearestFree(m.x, m.z, rangeOf(m)));
 export const liftHeight = FLIGHT.liftLayer * BLOCK_HEIGHT;
-
-/** Verteilt Lehmlinge auf Posten. Gibt die zurück, die gerade dort arbeiten. */
-export function staffPosts(g: Game, dt: number): Set<Golem> {
-  const posts = g.machines.filter((m): m is Station => m.kind === 'workPost'), busy = new Set<Golem>();
-  if (posts.length === 0) return busy;
-  const golems = g.machines.filter((m): m is Golem => m.kind === 'golem');
-  posts.forEach((post, i) => {
-    const m = golems[i];
-    post.on = !!m && dist(m, post) < 1.8 && m.bricks === 0;
-    if (m && sendToPost(g, m, post, dt)) busy.add(m);
-  });
-  return busy;
-}
 
 /** Netze ändern sich selten, einmal in der drittel Sekunde genügt. */
 export function updatePower(g: Game) {
@@ -207,16 +187,6 @@ export function updateStation(g: Game, m: Station, dt: number, reserved: Set<num
     return;
   }
   switch (m.kind) {
-    case 'rack': {
-      if (m.clay < STATIONS.rack.clay!) return;
-      m.heat += (dt * drySpeed(g, m)) / MOLD.dryTime;
-      if (m.heat < 1) return;
-      addBricks(m.out, 0, Math.floor(m.clay / CLAY.perMold));
-      m.clay = m.heat = 0;
-      for (const p of Object.values(g.players)) if (p.blowing === m.id) p.blowing = null;
-      g.events.push({ type: 'moldReady', x: m.x, z: m.z });
-      return;
-    }
     case 'press':
       m.on = m.clay >= CLAY.perMold && m.out.bricks < capacityOf(m);
       if (m.on && ticks(m, dt, workRate(g, m))) { m.clay -= CLAY.perMold; addBricks(m.out, 0); }
@@ -235,16 +205,16 @@ export function updateStation(g: Game, m: Station, dt: number, reserved: Set<num
       g.gold = Math.min(goldLimit(g), g.gold + STATIONS[m.kind].batch!);
       return;
     }
-    case 'loader': case 'arm': {
+    case 'loader': {
       const rate = workRate(g, m);
       if (rate > 0 && ticks(m, dt, rate)) m.on = haul(g, m);
       else if (rate === 0) m.on = false;
       return;
     }
     case 'store': {
-      if (!ticks(m, dt, 1) || m.bricks >= capacityOf(m)) return;
+      if (!ticks(m, dt, 1 + crewGain(g, m)) || m.bricks >= capacityOf(m)) return;
       for (const o of g.machines) {
-        const goods = o.kind === 'mold' ? o : o.kind === 'rack' || o.kind === 'press' ? o.out : null;
+        const goods = freshGoods(o);
         if (!goods || goods.bricks === 0 || dist(o, m) > rangeOf(m)) continue;
         removeBricks(goods, 0);
         addBricks(m, 0);

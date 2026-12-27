@@ -5,7 +5,7 @@ import { LEVEL, STATIONS, isStationKind } from '../data/buildings';
 import { isMonument, monumentCells, type MonumentKind } from './monuments';
 import { portAt } from './grid';
 import type { Belt, Crate, Game, Machine, Station } from './state';
-import { addBricks, baseKind, bestKind, countOf, isCarved, removeBricks } from './stock';
+import { addBricks, baseKind, bestKind, countOf, isCarved, removeBricks, type Stock } from './stock';
 
 export const levelFactor = (m: { level?: number }) => 1 + (m.level ?? 0) * LEVEL.gain;
 export const capacityOf = (m: Crate | Station) =>
@@ -19,7 +19,8 @@ export type Thrower = Of<'lift' | 'catapult' | 'trebuchet' | 'storks'>;
 export type Refiner = Of<'polishStone' | 'polishWheel' | 'glazeKiln' | 'scribe' | 'sealPress' | 'crucible'>;
 export type Store = Crate | Of<'store'>;
 
-export const isHub = (m: Machine): m is Hub => m.kind === 'merger' || m.kind === 'splitter' || m.kind === 'sorter' || m.kind === 'stacker';
+export const isHubKind = (k: string): k is Hub['kind'] => k === 'merger' || k === 'splitter' || k === 'sorter' || k === 'stacker';
+export const isHub = (m: Machine): m is Hub => isHubKind(m.kind);
 export const isThrower = (m: Machine): m is Thrower => m.kind === 'lift' || m.kind === 'catapult' || m.kind === 'trebuchet' || m.kind === 'storks';
 /** Lager, aus denen alles entnommen werden darf. */
 export const isStore = (m: Machine): m is Store => m.kind === 'crate' || m.kind === 'store';
@@ -42,10 +43,13 @@ export function product(kind: Station['kind'], k: number) {
 }
 export const isRefiner = (m: Machine): m is Refiner => m.kind in RECIPES;
 
+/** Frische Ziegel, die Kiste und Lager im Umkreis einsammeln. */
+export const freshGoods = (m: Machine): Stock | null => (m.kind === 'mold' ? m : m.kind === 'press' ? m.out : null);
+
 export const isSink = (m: Machine): m is Store | Hub | Refiner | Thrower | Of<MonumentKind> =>
   isStore(m) || isHub(m) || isRefiner(m) || isThrower(m) || (isStationKind(m.kind) && isMonument(m.kind));
-export const isSource = (m: Machine): m is Store | Hub | Refiner | Of<'press' | 'rack'> =>
-  isStore(m) || isHub(m) || isRefiner(m) || m.kind === 'press' || m.kind === 'rack';
+export const isSource = (m: Machine): m is Store | Hub | Refiner | Of<'press'> =>
+  isStore(m) || isHub(m) || isRefiner(m) || m.kind === 'press';
 
 export function accepts(m: Crate | Station, k: number) {
   const recipe = m.kind === 'crate' ? undefined : RECIPES[m.kind];

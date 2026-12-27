@@ -1,5 +1,6 @@
 // Antrieb: Quellen, Wellen und Maschinen, die nah genug beieinander stehen, bilden ein Netz.
 import { POWER, STATIONS, isStationKind } from '../data/buildings';
+import { crewGain } from './crew';
 import { halfSpan } from './grid';
 import type { Game, Station } from './state';
 
@@ -45,7 +46,7 @@ export function powerNets(g: Game, running: (m: Station) => boolean): Net[] {
   }
   return [...new Set(net.values())].map((members) => {
     const sum = (f: (m: Station) => number) => members.reduce((n, m) => n + f(m), 0);
-    const capacity = sum((m) => (STATIONS[m.kind].power && running(m) ? STATIONS[m.kind].power! : 0));
+    const capacity = sum((m) => (STATIONS[m.kind].power && running(m) ? STATIONS[m.kind].power! * (1 + crewGain(g, m)) : 0));
     const rpm = Math.min(POWER.maxRpm, POWER.rpm + POWER.cogs * sum((m) => Number(m.kind === 'cogs')));
     const load = sum((m) => STATIONS[m.kind].stress ?? 0) * rpm;
     // Ein überlastetes Netz wird langsamer statt stehen zu bleiben

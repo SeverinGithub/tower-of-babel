@@ -1,17 +1,19 @@
 import './shop.css';
 import { UPGRADES, type ItemKind, type MachineKind } from '../data/balance';
 import { CATEGORIES, STATIONS, STATION_KINDS, type Category } from '../data/buildings';
-import { categories, items, num, st, t } from '../i18n/de';
+import { CREW } from '../data/crew';
+import { TASKS } from '../data/tasks';
+import { categories, crew, flows, items, num, st, t, tasks } from '../i18n/de';
 import { owned, price, unlockAt, unlocked } from '../sim/commands';
 import type { Game } from '../sim/state';
 
 type Tab = Category | 'recent' | 'self';
-const BASIC: Partial<Record<Category, ItemKind[]>> = { clay: ['mold', 'fan', 'hopper'], haul: ['crate', 'golem'], belts: ['belt'], rest: ['bench'] };
-const inTab = (c: Category): ItemKind[] => [...(BASIC[c] ?? []).filter((k) => k !== 'bench'), ...STATION_KINDS.filter((k) => STATIONS[k].cat === c)];
+const BASIC: Partial<Record<Category, ItemKind[]>> = { clay: ['mold', 'fan', 'hopper'], haul: ['crate', 'golem'], belts: ['belt'] };
+const inTab = (c: Category): ItemKind[] => [...(BASIC[c] ?? []), ...STATION_KINDS.filter((k) => STATIONS[k].cat === c)];
 /** Welches Gebäude eine Kategorie auf ihrem Knopf zeigt. */
 const FACE: Record<Tab, MachineKind> = {
   recent: 'table', clay: 'mold', haul: 'cart', belts: 'belt', power: 'gearbox', refine: 'polishWheel', gold: 'crucible',
-  tower: 'ramp', monuments: 'sunstone', rest: 'bench', fun: 'catapult', self: 'wardrobe',
+  tower: 'trebuchet', monuments: 'chisel', rest: 'drum', self: 'bench',
 };
 /** Nach „Q“ geht es dort weiter, wo man zuletzt war. */
 let lastTab: Tab = 'clay';
@@ -83,7 +85,7 @@ export class ShopMenu {
   private show() {
     const query = this.search.value.trim().toLowerCase();
     const all = [...CATEGORIES.flatMap(inTab), ...UPGRADES];
-    const kinds = query ? all.filter((k) => `${items[k].name} ${items[k].text}`.toLowerCase().includes(query)) : this.kinds(this.tab);
+    const kinds = query ? all.filter((k) => `${items[k].name} ${items[k].text} ${k in TASKS ? tasks[TASKS[k as MachineKind]] : ''}`.toLowerCase().includes(query)) : this.kinds(this.tab);
     // Was es schon gibt, steht vorn
     if (!query && this.tab !== 'recent') kinds.sort((a, b) => unlockAt(a) - unlockAt(b));
     this.title.textContent = query ? `„${this.search.value.trim()}“` : categories[this.tab];
@@ -94,8 +96,17 @@ export class ShopMenu {
       foot.append(cost, el('small'));
       const head = el('div', 'card-head');
       if (this.icons.has(kind)) head.append(this.icon(kind));
-      head.append(el('b', '', items[kind].name));
-      e.append(head, el('span', '', items[kind].text), foot);
+      const name = el('div');
+      name.append(el('b', '', items[kind].name));
+      head.append(name);
+      e.append(head);
+      if (kind in TASKS) {
+        const machine = kind as MachineKind, slots = CREW[machine];
+        name.append(el('em', 'task', tasks[TASKS[machine]]));
+        const facts = [flows[machine], slots && crew.slots(slots.slots, slots.stat)].filter(Boolean).join(' · ');
+        if (facts) e.append(el('small', 'flow', facts));
+      }
+      e.append(el('span', '', items[kind].text), foot);
       e.onclick = () => this.buy(kind);
       return { kind, e };
     });

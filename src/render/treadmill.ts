@@ -27,10 +27,7 @@ function ticks() {
   return parts;
 }
 
-/** Das königliche Band hat denselben Bau, nur in Gold und Blau. */
-const PLAIN = { WOOD, DARK, ROPE }, ROYAL = { WOOD: GOLD, DARK: 0x24507f, ROPE: 0xb5402f };
-
-export const treadmillBody = (royal = false) => { const { WOOD, DARK, ROPE } = royal ? ROYAL : PLAIN; return merge([
+export const treadmillBody = () => merge([
   // Rahmen mit Walzen und Abdeckungen, unter denen die Latten verschwinden
   ...[-1, 1].flatMap((s) => [
     box(0.13, 0.2, 2.3, s * 0.46, 0.18, 0, WOOD), box(0.2, 0.08, 0.26, s * 0.46, 0.04, 0.95, DARK), box(0.2, 0.08, 0.26, s * 0.46, 0.04, -0.95, DARK),
@@ -45,7 +42,7 @@ export const treadmillBody = (royal = false) => { const { WOOD, DARK, ROPE } = r
   // Tempo-Scheibe aus glasiertem Ton
   box(0.1, 0.4, 0.06, 0, 0.98, DIAL.z - 0.03, DARK), box(0.92, 0.08, 0.08, 0, 0.84, -0.9, WOOD),
   disc(DIAL.r + 0.04, 0.06, DIAL.z, STONE), disc(DIAL.r, 0.07, DIAL.z + 0.01, GLAZE), ...ticks(),
-]); };
+]);
 
 const slats = () => {
   const parts: THREE.BufferGeometry[] = [];

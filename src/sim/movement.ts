@@ -1,7 +1,5 @@
 import { PLAYER, TREADMILL, WORLD } from '../data/balance';
-import { FLIGHT, LITTER, CART, REST, STATIONS, WALKWAY, isStationKind } from '../data/buildings';
-import { GRID } from '../data/grid';
-import { BLOCK_HEIGHT } from './blueprint';
+import { FLIGHT, CART, REST, STATIONS, WALKWAY, isStationKind } from '../data/buildings';
 import { blessing } from './monuments';
 import { edgeDist, isMobile, halfSpan, sizeOf } from './grid';
 import type { Game, Machine, Player } from './state';
@@ -18,22 +16,13 @@ function collides(g: Game, x: number, z: number, y: number) {
   return RING.some(([ox, oz]) => g.tower.blocked(x + ox, z + oz, from, to));
 }
 
-/** Höhe einer Rampe oder eines Gerüsts an dieser Stelle, sonst 0. */
-export function deckAt(m: Machine, x: number, z: number) {
-  if (m.kind !== 'ramp' && m.kind !== 'scaffold' && m.kind !== 'wideScaffold') return 0;
-  const dx = x - m.x, dz = z - m.z, sin = Math.sin(m.rot), cos = Math.cos(m.rot);
-  const side = dx * cos - dz * sin, along = dx * sin + dz * cos, [w, d] = GRID[m.kind].size;
-  if (Math.abs(side) > w / 2 + 1e-6 || Math.abs(along) > d / 2 + 1e-6) return 0;
-  return m.kind === 'ramp' ? (along / d + 0.5) * BLOCK_HEIGHT : BLOCK_HEIGHT;
-}
-
 /** Lauftempo eines Spielers als Vielfaches des normalen. */
 export function paceOf(g: Game, p: Player) {
   const ride = p.ride === null ? undefined : g.machines.find((m) => m.id === p.ride)?.kind;
   const walkway = p.y < 0.5 && g.machines.some((m) => m.kind === 'walkway' && edgeDist(m, p.x, p.z) === 0);
   return (1 + PLAYER.speedPerLevel * g.upgrades.speed + TREADMILL.speedPerLevel * p.tempo.level
-    + (g.time < p.boost.tea ? REST.tea.speed : 0) + (g.time < p.boost.jar ? REST.jar.speed : 0))
-    * (1 + blessing(g, 'procession')) * (walkway ? WALKWAY.speed : 1) * (ride === 'litter' ? LITTER.speed : ride === 'cart' ? CART.speed : 1);
+    + (g.time < p.boost.jar ? REST.jar.speed : 0))
+    * (1 + blessing(g, 'procession')) * (walkway ? WALKWAY.speed : 1) * (ride === 'cart' ? CART.speed : 1);
 }
 
 function flyPlayer(p: Player, dt: number) {
@@ -46,10 +35,6 @@ function flyPlayer(p: Player, dt: number) {
 
 function groundAt(g: Game, x: number, z: number, y: number) {
   let h = g.tower.ground(x, z, y, PLAYER.stepUp);
-  if (y < BLOCK_HEIGHT + 1) for (const m of g.machines) {
-    const top = deckAt(m, x, z);
-    if (top > h && top <= y + PLAYER.stepUp) h = top;
-  }
   for (const [ox, oz] of RING) h = Math.max(h, g.tower.ground(x + ox, z + oz, y, PLAYER.stepUp));
   return h;
 }

@@ -86,9 +86,8 @@ export class Sound {
   /** Wurf einer Maschine. */
   whoosh(nearness: number) { this.hiss(420, 0.7, 0.45, 0.5 * nearness); this.tone(95, 0.2, 0.4 * nearness, 'sine', 0, 0.6); }
   /** Trommel, Gong und Horn. */
-  call(kind: 'drum' | 'gong' | 'horn') {
+  call(kind: 'drum' | 'horn') {
     if (kind === 'drum') [0, 0.22, 0.44, 0.55, 0.66].forEach((d) => this.tone(96, 0.24, 0.6, 'sine', d, 0.5));
-    if (kind === 'gong') [98, 147, 233, 311].forEach((f) => this.tone(f, 3, 0.16, 'sine', 0, 0.97));
     if (kind === 'horn') [147, 220, 294].forEach((f, i) => this.tone(f, 1.8, 0.1, 'sawtooth', i * 0.12, 1.03));
   }
 

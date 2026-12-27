@@ -445,7 +445,7 @@ describe('Förderbänder', () => {
     expect(g.shekel).toBe(1000);
   });
 
-  it('lassen Spieler Ziegel nehmen und das Ende abschneiden', () => {
+  it('lassen Spieler Ziegel nehmen und sich Feld für Feld oder ganz abreißen', () => {
     const g = newGame(), p = g.players.p1;
     g.shekel = 300;
     crateWith(g, 20, 10, 60);
@@ -455,11 +455,10 @@ describe('Förderbänder', () => {
     expect(execute(g, { type: 'takeBricks', playerId: 'p1', machineId: belt.id })).toBe(true);
     expect([p.bricks, belt.items.length]).toEqual([PLAYER.carry, before - PLAYER.carry]);
     const money = g.shekel, length = beltLength(belt);
-    expect(execute(g, { type: 'cutBelt', playerId: 'p1', machineId: belt.id, at: length - 4 })).toBe(true);
-    expect([beltLength(belt), g.shekel]).toEqual([length - 4, money + 6]);
-    expect(belt.items[0]).toBeLessThanOrEqual(length - 4);
-    Object.assign(p, { x: 22, z: 12 });
-    execute(g, { type: 'cutBelt', playerId: 'p1', machineId: belt.id, at: 0 });
+    expect(execute(g, { type: 'removeBelt', playerId: 'p1', machineId: belt.id, at: length })).toBe(true);
+    expect([beltLength(belt), g.shekel]).toEqual([length - 1, money + 1]);
+    expect(belt.items[0]).toBeLessThanOrEqual(length - 1);
+    execute(g, { type: 'removeBelt', playerId: 'p1', machineId: belt.id, at: null });
     expect(g.machines.includes(belt)).toBe(false);
   });
 

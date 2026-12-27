@@ -39,7 +39,7 @@ export class TreadmillPanel {
     this.set('speed', t.treadmill.speed(r.speed));
     this.parts.fill.style.width = `${(r.speed / TREADMILL.maxSpeed) * 100}%`;
     this.set('call', fast ? t.treadmill.fast : t.treadmill.slow);
-    this.set('gain', t.treadmill.gain(strideXp(g, p, fast)));
+    this.set('gain', t.treadmill.gain(strideXp(g, fast)));
     this.set('level', t.treadmill.level(level, xp, need));
     this.parts.xp.style.width = `${(xp / need) * 100}%`;
   }

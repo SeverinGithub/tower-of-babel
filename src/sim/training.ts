@@ -1,5 +1,4 @@
 import { TRAINING, UPGRADE } from '../data/balance';
-import { REST } from '../data/buildings';
 import type { Game, Lift, Player } from './state';
 
 export type LiftQuality = 'perfect' | 'good' | 'miss';
@@ -47,8 +46,7 @@ export function lift(g: Game, p: Player, pos: number): boolean {
   l.combo = quality === 'miss' ? 0 : l.combo + 1;
   l.last = quality;
   l.rest = quality === 'miss' ? TRAINING.missRest : TRAINING.rest;
-  const xp = Math.round(TRAINING.xp[quality] * comboFactor(l.combo) * (1 + g.upgrades.gear * UPGRADE.gear)
-    * (g.time < p.boost.lounger ? 1 + REST.lounger.xp : 1));
+  const xp = Math.round(TRAINING.xp[quality] * comboFactor(l.combo) * (1 + g.upgrades.gear * UPGRADE.gear));
   g.events.push({ type: 'lift', quality, combo: l.combo, xp, by: p.id });
 
   const s = p.training;

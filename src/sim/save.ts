@@ -1,16 +1,18 @@
 import { generateBlueprint, TOWER, towerDistance } from './blueprint';
 import { canBuildAt, clayLimit, isFixed } from './commands';
-import { regrid, freeSpot } from './regrid';
-import { emptyGame, newMachine, newPlayer, type Game, type Mold, type Machine, type Player, type Station, type Stats } from './state';
+import { freeSpot, giveBack, regrid } from './regrid';
+import { listKinds } from './stock';
+import { emptyGame, newMachine, newPlayer, type Game, type Golem, type Mold, type Machine, type Player, type Station, type Stats } from './state';
 import { xpForNext } from './training';
 import { tempoXpForNext } from './treadmill';
 import { BENCH_SPOT, CLAY, TREADMILL_SPOT, type UpgradeKind } from '../data/balance';
 import { isStationKind } from '../data/buildings';
+import { GRID } from '../data/grid';
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
-interface SaveV11 {
-  version: 11;
+interface SaveV12 {
+  version: 12;
   seed: number; time: number; shekel: number;
   /** Fertige Schichten und die Blöcke der angefangenen. */
   layers: number; active: number[];
@@ -55,7 +57,7 @@ export function serialize(g: Game): string {
   const start = tower.blueprint.layerStart[tower.activeLayer];
   const active: number[] = [];
   for (let i = 0; i < tower.layerSize(tower.activeLayer); i++) if (tower.placed[start + i]) active.push(i);
-  const save: SaveV11 = {
+  const save: SaveV12 = {
     version: SAVE_VERSION, seed: g.seed, time: g.time, shekel: g.shekel,
     layers: tower.activeLayer, active, kinds: packKinds(tower.kinds), gold: g.gold, pep: g.pep, players: g.players, upgrades: g.upgrades,
     machines: g.machines, nextId: g.nextId, star: g.star, stats: g.stats, finishedAt: g.finishedAt,
@@ -66,7 +68,7 @@ export function serialize(g: Game): string {
 /** Blöcke pro Schicht im runden Alpha-Turm, den Version 1 noch kannte. */
 const ALPHA_LAYERS = [438, 410, 383, 358, 334, 312, 287, 266, 244, 224, 203, 186, 168, 153, 134, 120, 106, 92, 81, 69, 61, 51, 43, 35, 28, 22, 17, 12, 9, 6, 3, 2];
 
-type OldSave = Omit<SaveV11, 'version'> & { version: number };
+type OldSave = Omit<SaveV12, 'version'> & { version: number };
 
 /** Version 1 → 2: neuer Turm, in dem schon gleich viele Blöcke stehen. */
 function migrateV1(s: OldSave): OldSave {
@@ -172,6 +174,28 @@ function splitMolds(g: Game) {
   }
 }
 
+/**
+ * Version 11 → 12: Einige Gebäude gibt es nicht mehr, ihr voller Preis kommt zurück. Schafftis haben Werte,
+ * und zwar überall den Durchschnitt, damit alte Fabriken gleich schnell weiterlaufen.
+ */
+function retire(s: OldSave) {
+  let { shekel } = s;
+  const loose: number[] = [], base = newMachine(0, 'golem', 0, 0, 0, 0) as Golem;
+  const machines = s.machines.filter((m) => {
+    if (m.kind in GRID) return true;
+    const { paid, bricks, fine, out } = m as Station;
+    shekel += paid;
+    loose.push(...listKinds({ bricks, fine }, bricks), ...listKinds(out, out.bricks));
+    return false;
+  }).map((m) => (m.kind === 'golem' ? { ...m, stats: { ...base.stats }, job: null } : m));
+  const has = (id: number | undefined) => machines.some((m) => m.id === id);
+  const players = Object.fromEntries(Object.entries(s.players).map(([id, old]) => {
+    const { outfit: _, ...p } = old as Player & { outfit?: number };
+    return [id, { ...p, boost: { jar: p.boost.jar, hearth: p.boost.hearth }, ride: has(p.ride ?? undefined) ? p.ride : null, run: has(p.run?.machineId) ? p.run : null }];
+  }));
+  return { save: { ...s, version: 12, shekel, machines, players }, loose };
+}
+
 /** Lädt einen Spielstand und hebt ältere Versionen an. */
 export function deserialize(text: string): Game {
   let old = JSON.parse(text) as OldSave;
@@ -188,8 +212,10 @@ export function deserialize(text: string): Game {
   if (version >= 7 && version <= 9) old = { ...(hasBuildings ? convertBuildings(old) : addBuildings(old)), version: 10 };
   const offGrid = old.version === 10; // braucht ebenfalls den fertigen Turm
   if (offGrid) old = { ...old, version: 11 };
+  let loose: number[] = [];
+  if (old.version === 11) ({ save: old, loose } = retire(old));
   if (old.version !== SAVE_VERSION) throw new Error(`Unbekannte Version des Spielstands: ${old.version}`);
-  const s = old as SaveV11;
+  const s = old as SaveV12;
   const g = emptyGame(s.seed);
   const { layerStart } = g.tower.blueprint, kinds = unpackKinds(s.kinds, g.tower.kinds.length);
   for (let id = 0; id < layerStart[s.layers]; id++) g.tower.place(id, kinds[id]);
@@ -199,6 +225,7 @@ export function deserialize(text: string): Game {
     machines: s.machines, nextId: s.nextId, star: s.star, stats: s.stats, finishedAt: s.finishedAt,
   });
   if (offGrid) regrid(g);
+  giveBack(g, loose);
   if (movesBench) placeFixed(g, 'bench', BENCH_SPOT);
   if (addsTreadmill) placeFixed(g, 'treadmill', TREADMILL_SPOT);
   if (splitsMolds) splitMolds(g);

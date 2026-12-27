@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CLAY, MOLD, type BasicKind, type MachineKind } from '../data/balance';
 import { STATION_KINDS } from '../data/buildings';
+import { isWorking } from '../sim/crew';
 import { listKinds } from '../sim/stock';
-import { isMill } from '../sim/treadmill';
 import type { Game, Golem, Machine } from '../sim/state';
 import { Barbell, benchBody } from './bench';
 import { TreadmillParts, treadmillBody } from './treadmill';
 import { BeltsView, beltPiece } from './belts-view';
+import { CrewView } from './crew-view';
 import { fitted } from './fit';
 import { brickColor } from './brick-colors';
 import { stationModel } from './station-models';
@@ -128,6 +129,7 @@ export class MachinesView {
   readonly group = new THREE.Group();
   readonly belts = new BeltsView();
   readonly stations: StationsView;
+  private readonly crew: CrewView;
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly geometries = new Map<MachineKind, THREE.BufferGeometry>();
   private readonly views = new Map<number, View>();
@@ -147,6 +149,8 @@ export class MachinesView {
     for (const k of STATION_KINDS) this.geometries.set(k, stationModel(k));
     for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'treadmill', 'belt'] as const) this.geometries.set(k, fitted(k, bodyGeometry(k)));
     this.golems = new THREE.InstancedMesh(this.geometries.get('golem')!, this.material, MAX_GOLEMS);
+    this.crew = new CrewView(this.geometries.get('golem')!, this.material);
+    this.group.add(this.crew.group);
     for (const m of [this.bricks, this.golems, this.hats]) {
       m.castShadow = m.receiveShadow = true;
       m.frustumCulled = false;
@@ -181,7 +185,7 @@ export class MachinesView {
       view.barbell = new Barbell(this.material);
       root.add(view.barbell.root);
     }
-    if (isMill(m)) {
+    if (m.kind === 'treadmill') {
       view.treadmill = new TreadmillParts(this.material);
       root.add(view.treadmill.root);
     }
@@ -229,7 +233,7 @@ export class MachinesView {
         const user = Object.values(g.players).find((p) => p.lift?.machineId === m.id);
         v.barbell!.update(user?.lift ?? null, time);
       } else if (isStation(m)) {
-        const moves = m.kind === 'cart' || m.kind === 'litter', y = moves ? g.tower.ground(m.x, m.z, riderHeight(g, m.id), 1) : 0;
+        const moves = m.kind === 'cart', y = moves ? g.tower.ground(m.x, m.z, riderHeight(g, m.id), 1) : 0;
         if (moves) { v.root.position.set(m.x, y, m.z); v.root.rotation.y = m.rot; }
         this.stations.update(g, m, y, dt, this.brick);
       } else if (m.kind === 'crate') {
@@ -249,6 +253,7 @@ export class MachinesView {
     }
     for (const id of this.golemY.keys()) if (!alive.has(id)) this.golemY.delete(id);
     this.stations.updateLinks(g, dt);
+    this.crew.update(g);
     for (const m of [this.bricks, this.golems, this.hats]) m.instanceMatrix.needsUpdate = true;
     this.bricks.instanceMatrix.clearUpdateRanges();
     this.bricks.instanceMatrix.addUpdateRange(0, this.bricks.count * 16);
@@ -267,11 +272,12 @@ export class MachinesView {
 
     const moving = !(m.phase === 'place' || (m.phase === 'search') || (m.phase === 'fetch' && m.timer > 0));
     const phase = time * 11 + m.id * 1.7;
-    const hop = moving ? Math.abs(Math.sin(phase)) * 0.12 : 0;
+    const working = isWorking(m), hop = moving ? Math.abs(Math.sin(phase)) * 0.12 : 0;
     const squash = moving ? 1 : 1 + Math.sin(time * 2.5 + m.id) * 0.02;
     const { o } = this;
     o.position.set(m.x, y + hop, m.z);
-    o.rotation.set(0, m.rot, moving ? Math.sin(phase) * 0.09 : 0);
+    // Bei der Arbeit nickt er zur Maschine hin
+    o.rotation.set(working ? 0.12 + Math.sin(phase * 0.7) * 0.12 : 0, m.rot, moving ? Math.sin(phase) * 0.09 : 0);
     o.scale.set(1, squash, 1);
     o.updateMatrix();
     const i = this.golems.count++;

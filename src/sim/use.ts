@@ -35,13 +35,13 @@ export function canUse(g: Game, p: Player, m: Station): 'clayIn' | 'clayOut' | '
     if (bestKind(p, (k) => accepts(m, k)) >= 0) return 'bricksIn';
     return m.out.bricks > 0 && !full ? 'bricksOut' : null;
   }
-  if (m.kind === 'press' || m.kind === 'rack') return m.out.bricks > 0 && !full ? 'bricksOut' : null;
+  if (m.kind === 'press') return m.out.bricks > 0 && !full ? 'bricksOut' : null;
   if (m.kind === 'store') return m.bricks > 0 && !full ? 'bricksOut' : null;
   if (isHub(m)) return m.kind === 'sorter' ? 'use' : null;
   switch (m.kind) {
-    case 'cart': case 'litter': return Object.values(g.players).some((o) => o.ride === m.id && o !== p) ? null : 'use';
-    case 'drum': case 'gong': case 'horn': return m.note <= g.time ? 'use' : null;
-    case 'tea': case 'jar': case 'lounger': case 'wardrobe': case 'flinger': return 'use';
+    case 'cart': return Object.values(g.players).some((o) => o.ride === m.id && o !== p) ? null : 'use';
+    case 'drum': case 'horn': return m.note <= g.time ? 'use' : null;
+    case 'jar': case 'flinger': return 'use';
     case 'hearth': return g.shekel >= REST.hearth.cost ? 'use' : null;
     case 'quay': {
       const { offer } = tradeOffer(g, m);
@@ -102,14 +102,14 @@ export function useStation(g: Game, p: Player, m: Station): boolean {
   }
   switch (m.kind) {
     case 'sorter': m.note = (m.note + 1) % 4; return done();
-    case 'cart': case 'litter':
+    case 'cart':
       if (p.ride === m.id) { dismount(g, p); return done(); }
       if (p.ride !== null) dismount(g, p);
       p.ride = m.id;
-      if (m.kind === 'cart') moveBricks(m, p, m.bricks);
+      moveBricks(m, p, m.bricks);
       if (p.bricks > 0) p.clay = 0;
       return done();
-    case 'drum': case 'gong': case 'horn': {
+    case 'drum': case 'horn': {
       const e = PEP[m.kind];
       // Ein schwächerer Ruf unterbricht keinen stärkeren
       const running = g.time < g.pep.until ? g.pep.factor : 1;
@@ -117,12 +117,11 @@ export function useStation(g: Game, p: Player, m: Station): boolean {
       m.note = g.time + e.wait;
       return done();
     }
-    case 'tea': case 'jar': case 'lounger': p.boost[m.kind] = g.time + REST[m.kind].time; return done();
+    case 'jar': p.boost.jar = g.time + REST.jar.time; return done();
     case 'hearth':
       g.shekel -= REST.hearth.cost;
       p.boost.hearth = g.time + REST.hearth.time;
       return done();
-    case 'wardrobe': p.outfit = (p.outfit + 1) % 9; return done();
     case 'flinger': launch(g, p); return done();
     case 'quay': return trade(g, p, m) && done();
     default: return false;

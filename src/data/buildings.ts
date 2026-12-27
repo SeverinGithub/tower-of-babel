@@ -1,7 +1,7 @@
 // Alle Gebäude des Baumenüs außer den ersten sieben, die in balance.ts stehen.
 // Preise in Schekel, Zeiten in Sekunden, Längen in Metern.
 
-export const CATEGORIES = ['clay', 'haul', 'belts', 'power', 'refine', 'gold', 'tower', 'monuments', 'rest', 'fun'] as const;
+export const CATEGORIES = ['clay', 'haul', 'belts', 'power', 'refine', 'gold', 'tower', 'monuments', 'rest'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** Wie eine Maschine angetrieben wird. `hand`: jemand muss kurbeln, `shaft`: nur mit Welle, `boost`: Welle macht schneller. */
@@ -42,8 +42,6 @@ const S = <T extends Record<string, Spec>>(v: T) => v as { [K in keyof T]: Spec 
 
 export const STATIONS = S({
   // Lehm und Formen
-  rack: { cat: 'clay', base: 60, growth: 1.12, max: 60, unlock: 60, eye: 0.7, clay: 7200 },
-  sunstone: { cat: 'clay', base: 700, growth: 1.35, max: 16, unlock: 200, eye: 1.6, range: 7, dry: 0.8, levels: true },
   clayPile: { cat: 'clay', base: 100, growth: 1.2, max: 30, unlock: 400, eye: 0.5, clay: 36000, levels: true },
   oven: { cat: 'clay', base: 900, growth: 1.35, max: 20, unlock: 800, eye: 1, range: 3.6, dry: 3, levels: true },
   mudWheel: { cat: 'clay', base: 500, growth: 1.25, max: 16, unlock: 1500, eye: 1.5, river: true, range: 7, interval: 1.1, drive: 'boost', stress: 4, levels: true },
@@ -55,10 +53,8 @@ export const STATIONS = S({
   walkway: { cat: 'haul', base: 20, growth: 1.05, max: 60, unlock: 100, eye: 0.1, flat: true },
   cart: { cat: 'haul', base: 60, growth: 1.3, max: 16, unlock: 250, eye: 0.6, capacity: 30, levels: true },
   loader: { cat: 'haul', base: 120, growth: 1.2, max: 30, unlock: 350, eye: 1, range: 5, interval: 1, batch: 4, drive: 'self', levels: true },
-  workPost: { cat: 'haul', base: 250, growth: 1.2, max: 16, unlock: 400, eye: 1.2, range: 9, levels: true },
   store: { cat: 'haul', base: 300, growth: 1.4, max: 16, unlock: 500, eye: 1.2, range: 8, capacity: 800, interval: 0.25, levels: true },
   quay: { cat: 'haul', base: 1200, growth: 1, max: 1, unlock: 2000, eye: 0.6, river: true },
-  arm: { cat: 'haul', base: 1800, growth: 1.3, max: 16, unlock: 3200, eye: 1.4, range: 8, interval: 0.6, batch: 10, drive: 'shaft', stress: 6, levels: true },
 
   // Bänder
   merger: { cat: 'belts', base: 40, growth: 1, unlock: 600, eye: 0.5, capacity: 8 },
@@ -71,7 +67,6 @@ export const STATIONS = S({
   gearbox: { cat: 'power', base: 30, growth: 1, unlock: 2500, eye: 0.7, link: 2.6, ports: 5 },
   crank: { cat: 'power', base: 120, growth: 1.05, max: 16, unlock: 2500, eye: 0.9, drive: 'hand', power: 64, link: 1.6, ports: 1 },
   treadwheel: { cat: 'power', base: 700, growth: 1.1, max: 16, unlock: 2800, eye: 1.5, drive: 'hand', power: 320, link: 2.4, ports: 2 },
-  highShaft: { cat: 'power', base: 40, growth: 1, unlock: 3000, eye: 1.4, link: 6, ports: 3 },
   cogs: { cat: 'power', base: 80, growth: 1, unlock: 3200, eye: 0.8, link: 2.6, ports: 2 },
   waterWheel: { cat: 'power', base: 1600, growth: 1.1, max: 16, unlock: 3500, eye: 1.5, river: true, drive: 'self', power: 256, link: 2.6, ports: 2 },
 
@@ -90,10 +85,7 @@ export const STATIONS = S({
 
   // Turm
   table: { cat: 'tower', base: 400, growth: 1.25, max: 4, unlock: 0, eye: 0.8 },
-  ramp: { cat: 'tower', base: 25, growth: 1.02, max: 60, unlock: 150, eye: 0.6, flat: true },
   chisel: { cat: 'tower', base: 150, growth: 1, max: 1, unlock: 300, eye: 0.8 },
-  scaffold: { cat: 'tower', base: 40, growth: 1.08, max: 40, unlock: 600, eye: 1.2, flat: true },
-  wideScaffold: { cat: 'tower', base: 70, growth: 1.08, max: 40, unlock: 600, eye: 1.2, flat: true },
   lift: { cat: 'tower', base: 200, growth: 1.15, max: 16, unlock: 800, eye: 1.4, range: 26, capacity: 40, interval: 1.6, batch: 1, levels: true },
 
   // Monumente
@@ -103,39 +95,30 @@ export const STATIONS = S({
   lion: { cat: 'monuments', base: 3000, growth: 1, max: 1, unlock: 6000, eye: 1.5 },
   ziggurat: { cat: 'monuments', base: 6000, growth: 1, max: 1, unlock: 10000, eye: 1.5 },
 
-  // Ausruhen und Trainieren
-  royalMill: { cat: 'rest', base: 300, growth: 1.25, max: 16, unlock: 0, eye: 0.7 },
-  tea: { cat: 'rest', base: 10, growth: 1, max: 20, unlock: 0, eye: 0.7 },
+  // Stärken
   awning: { cat: 'rest', base: 60, growth: 1.3, max: 16, unlock: 150, eye: 1.4 },
   hearth: { cat: 'rest', base: 150, growth: 1.4, max: 6, unlock: 250, eye: 0.7 },
   jar: { cat: 'rest', base: 90, growth: 1.3, max: 16, unlock: 250, eye: 0.7 },
-  wardrobe: { cat: 'rest', base: 150, growth: 1.25, max: 16, unlock: 300, eye: 1.2 },
-  lounger: { cat: 'rest', base: 140, growth: 1.3, max: 16, unlock: 400, eye: 0.5 },
 
-  // Spaß und Chaos
-  drum: { cat: 'fun', base: 60, growth: 1.25, max: 6, unlock: 200, eye: 0.8 },
-  goat: { cat: 'fun', base: 150, growth: 2, max: 3, unlock: 250, eye: 0.6 },
-  gong: { cat: 'fun', base: 80, growth: 1, max: 1, unlock: 400, eye: 1.3 },
-  litter: { cat: 'fun', base: 250, growth: 1.5, max: 2, unlock: 400, eye: 0.9 },
-  horn: { cat: 'fun', base: 350, growth: 1, max: 1, unlock: 500, eye: 1.2 },
-  flinger: { cat: 'fun', base: 120, growth: 1.2, max: 16, unlock: 800, eye: 0.6 },
-  catapult: { cat: 'fun', base: 700, growth: 1.4, max: 16, unlock: 1000, eye: 1, range: 40, capacity: 60, interval: 5, batch: 4, levels: true },
-  trebuchet: { cat: 'fun', base: 1000, growth: 1.4, max: 16, unlock: 1200, eye: 1.4, range: 75, capacity: 120, interval: 8, batch: 10, levels: true },
-  ape: { cat: 'fun', base: 1000, growth: 1.5, max: 6, unlock: 2600, eye: 0.7, range: 6 },
-  storks: { cat: 'fun', base: 2000, growth: 1.4, max: 16, unlock: 3000, eye: 1.5, range: 110, capacity: 60, interval: 1.4, batch: 1, levels: true },
-  idol: { cat: 'fun', base: 12000, growth: 1, max: 1, unlock: 7200, eye: 1.5 },
+  drum: { cat: 'rest', base: 60, growth: 1.25, max: 6, unlock: 200, eye: 0.8 },
+  goat: { cat: 'rest', base: 150, growth: 2, max: 3, unlock: 250, eye: 0.6 },
+  horn: { cat: 'rest', base: 350, growth: 1, max: 1, unlock: 500, eye: 1.2 },
+  flinger: { cat: 'haul', base: 120, growth: 1.2, max: 16, unlock: 800, eye: 0.6 },
+  catapult: { cat: 'tower', base: 700, growth: 1.4, max: 16, unlock: 1000, eye: 1, range: 40, capacity: 60, interval: 5, batch: 4, levels: true },
+  trebuchet: { cat: 'tower', base: 1000, growth: 1.4, max: 16, unlock: 1200, eye: 1.4, range: 75, capacity: 120, interval: 8, batch: 10, levels: true },
+  storks: { cat: 'tower', base: 2000, growth: 1.4, max: 16, unlock: 3000, eye: 1.5, range: 110, capacity: 60, interval: 1.4, batch: 1, levels: true },
 });
 export type StationKind =
-  | 'rack' | 'sunstone' | 'clayPile' | 'oven' | 'mudWheel' | 'press' | 'bellows' | 'dredge'
-  | 'walkway' | 'cart' | 'loader' | 'workPost' | 'store' | 'quay' | 'arm'
+  | 'clayPile' | 'oven' | 'mudWheel' | 'press' | 'bellows' | 'dredge'
+  | 'walkway' | 'cart' | 'loader' | 'store' | 'quay'
   | 'merger' | 'splitter' | 'sorter' | 'stacker'
-  | 'shaft' | 'gearbox' | 'crank' | 'treadwheel' | 'highShaft' | 'cogs' | 'waterWheel'
+  | 'shaft' | 'gearbox' | 'crank' | 'treadwheel' | 'cogs' | 'waterWheel'
   | 'polishStone' | 'polishWheel' | 'scribe' | 'glazeKiln' | 'sealPress'
   | 'coffer' | 'sieve' | 'crucible' | 'cradle'
-  | 'table' | 'ramp' | 'chisel' | 'scaffold' | 'wideScaffold' | 'lift'
+  | 'table' | 'chisel' | 'lift'
   | 'gate' | 'procession' | 'gardens' | 'lion' | 'ziggurat'
-  | 'royalMill' | 'tea' | 'awning' | 'hearth' | 'jar' | 'wardrobe' | 'lounger'
-  | 'drum' | 'goat' | 'gong' | 'litter' | 'horn' | 'flinger' | 'catapult' | 'trebuchet' | 'ape' | 'storks' | 'idol';
+  | 'awning' | 'hearth' | 'jar'
+  | 'drum' | 'goat' | 'horn' | 'flinger' | 'catapult' | 'trebuchet' | 'storks';
 export const STATION_KINDS = Object.keys(STATIONS) as StationKind[];
 export const isStationKind = (k: string): k is StationKind => Object.hasOwn(STATIONS, k);
 
@@ -146,8 +129,6 @@ export const LEVEL = { max: 3, cost: 0.8, growth: 2.2, gain: 0.5 };
 export const BRICK = { value: [1, 2, 5, 30], points: [10, 25, 60, 300], carved: 2, carvedPoints: 250, kinds: 8 };
 
 export const POWER = { rpm: 16, cogs: 8, maxRpm: 32 };
-/** So viel schafft ein Posten oder Affe gegenüber einem Spieler. */
-export const CREW = { post: 0.75, ape: 0.5 };
 
 export const GOLD = {
   /** Platz ohne Truhe. */
@@ -158,7 +139,6 @@ export const GOLD = {
 };
 
 export const CART = { reach: 2, speed: 0.9 };
-export const LITTER = { speed: 1.6 };
 export const WALKWAY = { speed: 1.8 };
 export const FLIGHT = { throw: 1.8, storks: 4, lift: 1.4, liftLayer: 26, player: 2.4, /** So viele Zellen darf ein Lager zum Nachladen entfernt stehen. */ reload: 2 };
 
@@ -166,12 +146,12 @@ export const FLIGHT = { throw: 1.8, storks: 4, lift: 1.4, liftLayer: 26, player:
 export const BLESSING = { gate: 0.25, procession: 0.12, gardens: 0.25, lion: 0.15, ziggurat: 3, gain: 0.35, maxFactor: 12 };
 
 export const REST = {
-  tea: { time: 90, speed: 0.1 }, jar: { time: 150, speed: 0.15 },
-  hearth: { time: 240, carry: 3, cost: 8 }, lounger: { time: 240, xp: 0.5 },
-  awning: 0.04, awnings: 5, goat: 0.08, idol: 0.1, royalXp: 2.5,
+  jar: { time: 150, speed: 0.15 },
+  hearth: { time: 240, carry: 3, cost: 8 },
+  awning: 0.04, awnings: 5, goat: 0.08,
 };
 /** Schwung für alle Lehmlinge. */
-export const PEP = { drum: { time: 25, factor: 1.3, wait: 40 }, gong: { time: 12, factor: 1.2, wait: 30 }, horn: { time: 50, factor: 1.6, wait: 150 } };
+export const PEP = { drum: { time: 25, factor: 1.3, wait: 40 }, horn: { time: 50, factor: 1.6, wait: 150 } };
 
 /** Das Rundboot legt an, bleibt eine Weile und bringt jedes Mal ein anderes Angebot. */
 export const TRADE = {

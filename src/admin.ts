@@ -7,7 +7,8 @@ import { canBuildAt, carryLimit, placeBlock } from './sim/commands';
 import { accepts, capacityOf, isRefiner, isStore, isThrower } from './sim/logistics';
 import { stairGoal } from './sim/stairs';
 import { clayRoom, goldLimit, isStation } from './sim/stations';
-import { newMachine, type Game, type Mold, type Player, type Station } from './sim/state';
+import { rollStats } from './sim/crew';
+import { newMachine, type Game, type Golem, type Mold, type Player, type Station } from './sim/state';
 import { addBricks } from './sim/stock';
 
 export interface AdminOptions { money: boolean; gold: boolean; unlock: boolean }
@@ -68,7 +69,11 @@ export function buildAll(g: Game) {
 }
 
 export function addGolems(g: Game, n: number) {
-  for (let i = 0; i < n; i++) g.machines.push(newMachine(g.nextId++, 'golem', (i % 5) * 1.2 - 2.4, 18 + Math.floor(i / 5) * 1.2, 0, 1));
+  for (let i = 0; i < n; i++) {
+    const m = newMachine(g.nextId++, 'golem', (i % 5) * 1.2 - 2.4, 18 + Math.floor(i / 5) * 1.2, 0, 1) as Golem;
+    m.stats = rollStats(g);
+    g.machines.push(m);
+  }
 }
 
 /** Zurück an den Fluss oder hinauf zur aktiven Schicht. */
