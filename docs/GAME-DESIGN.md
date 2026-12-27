@@ -28,8 +28,8 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 | Hammer mit Blaupausen-Menü | gleich | Alpha |
 | Ventilator, Lehmtrichter, Ziegelkiste | Palmwedel-Fächer, Lehmtrichter, Ziegelkiste | Alpha |
 | Shabti mit Kraft, Tempo, Ausdauer, Geschick | Lehmlinge: kleine Golems, die du selbst aus Lehm formst | Alpha: einfacher Träger, später Werte und Berufe |
-| Fitnessgeräte für Kraft und Tempo | Trainingsplatz | Alpha: nur Kauf-Upgrades |
-| Förderbänder, Rampen, Sortierer, Trolley | gleich, dazu Aufzug an der Rampe | Fabrik |
+| Fitnessgeräte für Kraft und Tempo | Hantelbank mit Minispiel für Kraft, Tempo weiter als Kauf-Upgrade | Alpha |
+| Förderbänder, Rampen, Sortierer, Trolley | Bänder in einem Zug verlegt, auch die Treppe hinauf. Rest später, dazu Aufzug an der Rampe | Fabrik |
 | Wasserrad, Tretrad, Kurbel, Wellen mit Drehzahl und Belastung | gleich | Fabrik |
 | Schwimmbagger, Schlammrad | Lehmbagger, Schöpfwerk | Fabrik |
 | Trebuchet, Katapult, Taubenschlag, Spielerschleuder | gleich, Störche statt Tauben | Chaos |
@@ -102,6 +102,14 @@ Mit den aktuellen Werten braucht ein simulierter Spieler:
 Die Handarbeit ist dabei nur als Zeitmodell gerechnet, nicht Schritt für Schritt gespielt.
 
 Echte Menschen spielen anders. Diese Zahlen ersetzen das Ausprobieren nicht.
+
+### Förderbänder
+
+Ein Band ist eine Linie, die man mit gehaltener Maustaste zieht, auch im Laufen. Es kostet pro Meter. Am Anfang nimmt es Ziegel aus einer Kiste im Umkreis, am Ende füllt es eine Kiste oder bleibt offen. An offenen Enden bedienen sich Spieler und Lehmlinge. Auf der Wendeltreppe wächst das Band mit dem Turm mit, indem man es verlängert. Lehmlinge bleiben dann oben, solange dort Ziegel ankommen. Rot heißt Stau. Einmünden und Sortieren gibt es noch nicht (Issue 8).
+
+### Hantelbank
+
+Eine Nadel läuft über eine Leiste. Ein Klick im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt.
 
 ## Name
 

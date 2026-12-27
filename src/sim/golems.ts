@@ -1,8 +1,9 @@
-import { GOLEM } from '../data/balance';
+import { BELT, GOLEM } from '../data/balance';
+import { beltEnd, beltLength, bricksBetween, endsInCrate, takeFromBelt } from './belts';
 import { BLOCK_HEIGHT, rampPoint, rampRadius, towerDistance, turnToAngle } from './blueprint';
 import { placeBlock } from './commands';
-import { stairGoal, stairStart } from './stairs';
-import type { Crate, Game, Golem } from './state';
+import { rampAt, stairGoal, stairStart } from './stairs';
+import type { Belt, Crate, Game, Golem } from './state';
 
 /** Bewegt den Lehmling auf den Punkt zu. True, sobald er dort ist. */
 function walk(m: Golem, x: number, z: number, dt: number, speed = GOLEM.speed) {
@@ -33,15 +34,38 @@ function walkAround(g: Game, m: Golem, x: number, z: number, dt: number) {
   return false;
 }
 
-function pickCrate(g: Game, m: Golem): Crate | null {
-  let best: Crate | null = null;
+/** Wo es Ziegel gibt: eine Kiste oder ein offenes Bandende. `ramp` ist die Stelle auf der Treppe. */
+interface Source { from: Crate | Belt; x: number; z: number; ramp: number | null; bricks: number }
+
+const onTower = (g: Game, m: Golem) => towerDistance(g.tower.blueprint.params, m.x, m.z) < g.tower.blueprint.params.baseRadius;
+
+function pickSource(g: Game, m: Golem): Source | null {
+  const { params } = g.tower.blueprint, up = onTower(g, m);
+  let best: Source | null = null;
   let bestScore = Infinity;
+  const offer = (s: Source, soon: number) => {
+    // Wer oben ist, bleibt oben, solange dort etwas ankommt
+    const change = up === (s.ramp !== null) ? 0 : 200;
+    const score = Math.hypot(s.x - m.x, s.z - m.z) + change + (soon > 0 ? 0 : 1000);
+    if (score < bestScore) { bestScore = score; best = s; }
+  };
   for (const c of g.machines) {
-    if (c.kind !== 'crate') continue;
-    const score = Math.hypot(c.x - m.x, c.z - m.z) + (c.bricks > 0 ? 0 : 1000);
-    if (score < bestScore) { bestScore = score; best = c; }
+    if (c.kind === 'crate') offer({ from: c, x: c.x, z: c.z, ramp: null, bricks: c.bricks }, c.bricks);
+    else if (c.kind === 'belt' && !endsInCrate(g, c)) {
+      const e = beltEnd(c), length = beltLength(c);
+      const ramp = e.y > 0.1 ? rampAt(params, g.tower.activeLayer, e.x, e.z, e.y + 0.3)?.s ?? null : null;
+      offer({ from: c, x: e.x, z: e.z, ramp, bricks: bricksBetween(c, length - BELT.pickup, length) },
+        bricksBetween(c, length - BELT.lookAhead, length));
+    }
   }
   return best;
+}
+
+function takeFrom(s: Source) {
+  const n = Math.min(GOLEM.carry, s.bricks);
+  if (s.from.kind === 'crate') { s.from.bricks -= n; return n; }
+  const length = beltLength(s.from);
+  return takeFromBelt(s.from, length - BELT.pickup, length, n);
 }
 
 export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number) {
@@ -53,19 +77,24 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
   switch (m.phase) {
     case 'fetch': {
       if (tower.finished) return;
-      const crate = pickCrate(g, m);
-      if (!crate) return;
+      const source = pickSource(g, m);
+      if (!source) return;
+      const up = onTower(g, m);
+      // Zwischen Boden und Turm wechseln: hinunterspringen oder die Treppe nehmen
+      if (up && source.ramp === null) { m.phase = 'return'; return; }
+      if (!up && source.ramp !== null) { m.ramp = rampStart; m.phase = 'approach'; return; }
       // Kurz vor der Kiste anhalten, jeder an seiner eigenen Stelle
       const a = m.id * 2.4;
-      if (!walkAround(g, m, crate.x + Math.cos(a) * 1.3, crate.z + Math.sin(a) * 1.3, dt)) return;
+      const x = source.x + Math.cos(a) * 1.3, z = source.z + Math.sin(a) * 1.3;
+      if (!(up ? walk(m, x, z, dt) : walkAround(g, m, x, z, dt))) return;
       m.timer += dt;
-      const enough = crate.bricks >= GOLEM.carry || (crate.bricks > 0 && m.timer > GOLEM.patience);
+      const enough = source.bricks >= GOLEM.carry || (source.bricks > 0 && m.timer > GOLEM.patience);
       if (!enough) return;
-      m.bricks = Math.min(GOLEM.carry, crate.bricks);
-      crate.bricks -= m.bricks;
+      m.bricks = takeFrom(source);
       m.timer = 0;
-      m.ramp = rampStart;
-      m.phase = 'approach';
+      m.ramp = source.ramp ?? rampStart;
+      // „search“ läuft von dort die Treppe weiter hinauf, falls der Turm schon höher ist
+      m.phase = source.ramp === null ? 'approach' : 'search';
       return;
     }
     case 'approach': {
@@ -81,9 +110,11 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
       return;
     }
     case 'climb': {
-      if (m.ramp >= rampGoal) { m.phase = 'search'; return; }
+      // Mit leeren Händen geht es nur bis zum Bandende
+      const goal = m.bricks > 0 ? rampGoal : pickSource(g, m)?.ramp ?? -Infinity;
+      if (m.ramp >= goal) { m.phase = m.bricks > 0 ? 'search' : 'fetch'; return; }
       const r = Math.max(0.6, rampRadius(params, m.ramp));
-      m.ramp = Math.min(rampGoal, m.ramp + (GOLEM.speed * dt) / (Math.PI * 2 * r));
+      m.ramp = Math.min(goal, m.ramp + (GOLEM.speed * dt) / (Math.PI * 2 * r));
       const p = rampPoint(params, m.ramp);
       m.rot = Math.atan2(p.x - m.x, p.z - m.z);
       m.x = p.x;
@@ -133,6 +164,7 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
       // Abkürzung nach unten: von Terrasse zu Terrasse hüpfen
       const r = towerDistance(params, m.x, m.z);
       const edge = params.baseRadius + 1;
+      if (r < edge && m.bricks === 0 && !tower.finished && (pickSource(g, m)?.ramp ?? null) !== null) { m.timer = 0; m.phase = 'fetch'; return; }
       if (r < edge) {
         // Richtung Fluss springen, dort steht die Fabrik
         const a = Math.atan2(m.z - params.z + 0.5, m.x);

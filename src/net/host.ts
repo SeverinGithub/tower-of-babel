@@ -17,6 +17,7 @@ export class HostSession {
   readonly names = new Map<string, string>();
   private readonly guests = new Map<string, Guest>();
   private readonly sent = new Map<number, string>();
+  private readonly sentPaths = new Map<number, number>();
   private events: GameEvent[] = [];
   private timer = 0;
   private dirty = false;
@@ -92,18 +93,24 @@ export class HostSession {
     const machines: StateMessage['machines'] = [], alive = new Set<number>();
     for (const m of g.machines) {
       alive.add(m.id);
-      const row = packMachine(m), key = JSON.stringify(row);
+      // Auf Bändern fährt ständig etwas. Das rechnet der Gast selbst, nur Zu- und Abgänge gehen übers Netz.
+      if (m.kind === 'belt' && sent.get(m.id) === String(m.rev)) continue;
+      const row = packMachine(m), key = m.kind === 'belt' ? String(m.rev) : JSON.stringify(row);
       if (sent.get(m.id) === key) continue;
       sent.set(m.id, key);
+      if (m.kind === 'belt') {
+        if (this.sentPaths.get(m.id) === m.pathRev) row[6] = '';
+        this.sentPaths.set(m.id, m.pathRev);
+      }
       machines.push(row);
     }
     const gone = [...sent.keys()].filter((id) => !alive.has(id));
-    for (const id of gone) sent.delete(id);
+    for (const id of gone) { sent.delete(id); this.sentPaths.delete(id); }
     const msg: StateMessage = {
       t: 'state', time: g.time, shekel: g.shekel, upgrades: g.upgrades, star: g.star, stats: g.stats,
       finishedAt: g.finishedAt, rate: g.recent.length, machines, gone, events: this.events,
       players: Object.values(g.players).map((p) =>
-        [p.id, this.names.get(p.id) ?? '', [p.x, p.y, p.z, p.yaw, p.pitch] as Position, p.clay, p.bricks]),
+        [p.id, this.names.get(p.id) ?? '', [p.x, p.y, p.z, p.yaw, p.pitch] as Position, p.clay, p.bricks, p.training, p.lift]),
     };
     this.events = [];
     for (const guest of this.guests.values()) guest.link.send(msg);

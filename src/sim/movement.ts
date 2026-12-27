@@ -31,7 +31,7 @@ export function movePlayer(g: Game, p: Player, input: MoveInput, dt: number) {
   nz = Math.max(WORLD.minZ, Math.min(WORLD.waterZ + 0.8, nz));
   if (p.y < 1) {
     for (const m of g.machines) {
-      if (m.kind === 'golem') continue;
+      if (m.kind === 'golem' || m.kind === 'belt') continue;
       const min = FOOTPRINT[m.kind] + PLAYER.radius;
       const dx = nx - m.x, dz = nz - m.z, d = Math.hypot(dx, dz);
       if (d < min && d > 1e-4) { nx = m.x + (dx / d) * min; nz = m.z + (dz / d) * min; }

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_HEIGHT, generateBlueprint, rampPoint, TOWER } from '../src/sim/blueprint';
-import { execute, placeBlock, price } from '../src/sim/commands';
+import { BLOCK_HEIGHT, generateBlueprint, rampPoint, TOWER, towerDistance } from '../src/sim/blueprint';
+import { carryLimit, execute, placeBlock, price } from '../src/sim/commands';
 import { deserialize, serialize } from '../src/sim/save';
-import { newGame, newMachine, type Game, type Mold } from '../src/sim/state';
+import { newGame, newMachine, newPlayer, type Belt, type Crate, type Game, type Golem, type Mold } from '../src/sim/state';
+import { beltEnd, beltLength, beltStart, drawBelt, jamStart, updateBelt } from '../src/sim/belts';
 import { step, TICK } from '../src/sim/step';
 import { movePlayer } from '../src/sim/movement';
 import { stairGoal, stairStart } from '../src/sim/stairs';
-import { PLAYER, type MachineKind } from '../src/data/balance';
+import { BELT, PLAYER, TRAINING, type MachineKind } from '../src/data/balance';
+import { updateLift, xpForNext } from '../src/sim/training';
 
 const run = (g: Game, seconds: number) => {
   for (let i = 0; i < seconds / TICK; i++) { step(g); g.events.length = 0; }
@@ -182,9 +184,208 @@ describe('Automatisierung', () => {
   }, 60_000); // simuliert mehrere Stunden, auf langsamen Rechnern dauert das
 });
 
+describe('Hantelbank', () => {
+  const gym = () => {
+    const g = newGame();
+    const p = g.players.p1;
+    add(g, 'bench', 6, 20);
+    const machineId = g.machines.at(-1)!.id;
+    Object.assign(p, { x: 6, z: 22 });
+    return { g, p, machineId, start: () => execute(g, { type: 'startTraining', playerId: 'p1', machineId }) };
+  };
+  /** Ein Zug mit der Nadel im Abstand `off` zur Mitte, danach die Pause abwarten. */
+  const pull = (g: Game, off: number) => {
+    const p = g.players.p1;
+    const ok = execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target + off });
+    updateLift(p, 1);
+    return ok;
+  };
+
+  it('gibt mit wachsender Combo mehr XP und setzt sie bei einem Fehler zurück', () => {
+    const { g, p, start } = gym();
+    expect(start()).toBe(true);
+    pull(g, 0); pull(g, 0); pull(g, 0.07);
+    expect(p.lift!.combo).toBe(3);
+    expect(p.training.xp).toBe(13 + 14 + 8);
+    pull(g, 0.2);
+    expect([p.lift!.combo, p.training.xp]).toEqual([0, 35]);
+  });
+
+  it('lässt während einer Wiederholung keinen zweiten Zug zu', () => {
+    const { g, p, start } = gym();
+    start();
+    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(true);
+    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(false);
+  });
+
+  it('hält die Nadel auf der Leiste', () => {
+    const { p, start } = gym();
+    start();
+    for (let i = 0; i < 600; i++) {
+      updateLift(p, 0.1);
+      expect(p.lift!.pos).toBeGreaterThanOrEqual(0);
+      expect(p.lift!.pos).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('lässt pro Stufe einen Ziegel mehr tragen und hört bei der letzten auf', () => {
+    const { g, p, start } = gym();
+    start();
+    p.training.xp = xpForNext(0) - 1;
+    pull(g, 0);
+    expect([p.training.level, carryLimit(g, p)]).toEqual([1, 4]);
+    p.training = { level: TRAINING.maxLevel - 1, xp: xpForNext(TRAINING.maxLevel - 1) - 1 };
+    pull(g, 0);
+    expect([p.training.level, p.lift]).toEqual([TRAINING.maxLevel, null]);
+    expect(start()).toBe(false);
+  });
+
+  it('beendet das Training, wenn die Bank abgerissen wird, und hat nur Platz für einen', () => {
+    const { g, p, machineId, start } = gym();
+    g.players.p2 = { ...newPlayer('p2'), x: 6, z: 22 };
+    start();
+    expect(execute(g, { type: 'startTraining', playerId: 'p2', machineId })).toBe(false);
+    execute(g, { type: 'remove', playerId: 'p2', machineId });
+    expect(p.lift).toBe(null);
+  });
+});
+
+/** Zieht ein Band über die Wegpunkte, wie ein Spieler, der nebenher läuft. */
+const layBelt = (g: Game, way: { x: number; z: number }[], from: Belt | null = null) => {
+  const p = g.players.p1, first = from ? beltEnd(from) : { ...way[0], y: g.tower.surface(way[0].x, way[0].z) };
+  const start = beltStart(g, first);
+  if (!start) return null;
+  for (const to of way) for (let i = 0; i < 60; i++) drawBelt(g, start.path, start.from, to, 1000);
+  const points: number[] = [], n = start.path.length;
+  for (let i = 0; i < n; i += 3) points.push(start.path[i], start.path[i + 2]);
+  Object.assign(p, { x: start.path[n - 3], y: start.path[n - 2], z: start.path[n - 1] });
+  if (!execute(g, { type: 'layBelt', playerId: 'p1', from: start.from?.id ?? null, points })) return null;
+  return start.from ?? (g.machines.at(-1) as Belt);
+};
+const crateWith = (g: Game, x: number, z: number, bricks: number) => {
+  add(g, 'crate', x, z);
+  return Object.assign(g.machines.at(-1) as Crate, { bricks });
+};
+/** Strecke von der Kiste zur Treppe und auf ihr bis Umdrehung `to`. */
+const upTheRamp = (to: number) => {
+  const way = [{ x: 14, z: 6 }, { x: 34, z: -16 }, { x: 34, z: -27 }];
+  for (let s = stairStart(TOWER) + 0.004; s <= to; s += 0.004) way.push(rampPoint(TOWER, s));
+  return way;
+};
+
+describe('Förderbänder', () => {
+  it('bringen Ziegel von Kiste zu Kiste und verlieren keinen', () => {
+    const g = newGame();
+    g.shekel = 100;
+    const a = crateWith(g, 20, 10, 40), b = crateWith(g, 20, 27, 0);
+    const belt = layBelt(g, [{ x: 20, z: 11.6 }, { x: 20, z: 25.4 }])!;
+    expect(beltLength(belt)).toBe(13);
+    expect(g.shekel).toBe(100 - 13 * 3);
+    for (let i = 0; i < 40 / TICK; i++) {
+      step(g);
+      expect(a.bricks + b.bricks + belt.items.length).toBe(40);
+      for (let k = 1; k < belt.items.length; k++) expect(belt.items[k - 1] - belt.items[k]).toBeGreaterThanOrEqual(BELT.gap - 1e-9);
+    }
+    expect([a.bricks, b.bricks, belt.items.length]).toEqual([0, 40, 0]);
+  });
+
+  it('stauen sich am Ende und laufen nach dem Verlängern weiter', () => {
+    const g = newGame();
+    g.shekel = 500;
+    crateWith(g, 20, 10, 60);
+    const belt = layBelt(g, [{ x: 20, z: 11.6 }, { x: 20, z: 22 }])!, length = beltLength(belt);
+    run(g, 20);
+    expect([belt.items[0], jamStart(belt) < 1]).toEqual([length, true]);
+    expect(layBelt(g, [{ x: 28, z: 24 }], belt)).toBe(belt);
+    expect(beltLength(belt)).toBeGreaterThan(length + 5);
+    step(g);
+    expect(jamStart(belt)).toBe(beltLength(belt));
+  });
+
+  it('lassen sich nur mit genug Geld und nicht durch Maschinen oder den Turm legen', () => {
+    const g = newGame();
+    g.shekel = 10;
+    expect(layBelt(g, [{ x: 20, z: 12 }, { x: 20, z: 25 }])).toBe(null);
+    g.shekel = 1000;
+    const points = (x: number, z: number, n: number) => Array.from({ length: n * 2 }, (_, i) => (i % 2 ? z + (i - 1) / 2 : x));
+    Object.assign(g.players.p1, { x: 0, z: 22 });
+    const lay = (pts: number[]) => execute(g, { type: 'layBelt', playerId: 'p1', from: null, points: pts });
+    expect(lay(points(0, 18, 8))).toBe(false); // durch die Form bei z = 24,5
+    expect(lay([5, 18, 5, 25])).toBe(false); // Punkte zu weit auseinander
+    fillLayers(g, 2);
+    g.shekel = 1000;
+    Object.assign(g.players.p1, { x: 0, z: -36 });
+    expect(lay(points(0, -40, 4))).toBe(false); // im Turm
+    expect(g.shekel).toBe(1000);
+  });
+
+  it('lassen Spieler Ziegel nehmen und das Ende abschneiden', () => {
+    const g = newGame(), p = g.players.p1;
+    g.shekel = 300;
+    crateWith(g, 20, 10, 60);
+    const belt = layBelt(g, [{ x: 20, z: 11.6 }, { x: 20, z: 26 }])!;
+    run(g, 20);
+    const before = belt.items.length;
+    expect(execute(g, { type: 'takeBricks', playerId: 'p1', machineId: belt.id })).toBe(true);
+    expect([p.bricks, belt.items.length]).toEqual([3, before - 3]);
+    const money = g.shekel, length = beltLength(belt);
+    expect(execute(g, { type: 'cutBelt', playerId: 'p1', machineId: belt.id, at: length - 4 })).toBe(true);
+    expect([beltLength(belt), g.shekel]).toEqual([length - 4, money + 6]);
+    expect(belt.items[0]).toBeLessThanOrEqual(length - 4);
+    Object.assign(p, { z: 12 });
+    execute(g, { type: 'cutBelt', playerId: 'p1', machineId: belt.id, at: 0 });
+    expect(g.machines.includes(belt)).toBe(false);
+  });
+
+  it('führen die Treppe hinauf, und Lehmlinge bleiben oben und bauen von dort', () => {
+    const g = newGame();
+    fillLayers(g, 4);
+    g.shekel = 100_000;
+    const goal = stairGoal(TOWER, 4), crate = crateWith(g, 14, 8, 60);
+    const belt = layBelt(g, upTheRamp(goal))!;
+    expect(belt).not.toBe(null);
+    const end = beltEnd(belt);
+    expect(end.y).toBeGreaterThan(3 * BLOCK_HEIGHT);
+    for (let i = 3; i < belt.path.length; i += 3) expect(Math.abs(belt.path[i + 1] - belt.path[i - 2])).toBeLessThanOrEqual(BELT.maxStep);
+    for (let i = 0; i < 6; i++) add(g, 'golem', i, 20);
+    const golems = g.machines.filter((m): m is Golem => m.kind === 'golem');
+    let count = g.tower.count, up = 0;
+    for (let s = 0; s < 420; s++) {
+      crate.bricks = 60;
+      run(g, 1);
+      if (s === 240) count = g.tower.count;
+      if (s > 240) up += golems.filter((m) => towerDistance(TOWER, m.x, m.z) < TOWER.baseRadius).length / 180 / 6;
+    }
+    expect(up).toBeGreaterThan(0.9);
+    expect(g.tower.count - count).toBeGreaterThan(60);
+  });
+
+  it('bleiben auch mit tausenden Ziegeln schnell', () => {
+    const b = Object.assign(newMachine(1, 'belt', 0, 0, 0, 0) as Belt, {
+      path: Array.from({ length: 1500 * 3 }, (_, i) => (i % 3 === 2 ? i / 3 : 0)),
+      items: Array.from({ length: 3000 }, (_, i) => 1499 - i * 0.49),
+    });
+    const g = newGame(), start = performance.now();
+    for (let i = 0; i < 300; i++) updateBelt(g, b, TICK);
+    expect((performance.now() - start) / 300).toBeLessThan(2);
+  });
+});
+
 describe('Spielstand', () => {
+  it('ergänzt in Version 3 die trainierte Kraft', () => {
+    const old = JSON.parse(serialize(newGame()));
+    old.version = 3;
+    old.players.p1.bricks = 2;
+    delete old.players.p1.training;
+    delete old.players.p1.lift;
+    const { p1 } = deserialize(JSON.stringify(old)).players;
+    expect([p1.training, p1.lift, p1.bricks]).toEqual([{ level: 0, xp: 0 }, null, 2]);
+  });
+
   it('ist nach Speichern und Laden derselbe und läuft gleich weiter', () => {
     const a = factory(5);
+    a.shekel = 300;
+    layBelt(a, [{ x: 4, z: 21.6 }, { x: 14, z: 20 }]);
     run(a, 240);
     const b = deserialize(serialize(a));
     expect(serialize(b)).toBe(serialize(a));

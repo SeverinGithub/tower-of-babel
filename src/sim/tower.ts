@@ -68,6 +68,14 @@ export class Tower {
     return i < 0 || j < 0 || i >= grid || j >= grid ? -1 : j * grid + i;
   }
 
+  /** Steht hier ein Teil des Turms oder kommt noch einer hin? `margin` gilt nach allen Seiten. */
+  footprint(x: number, z: number, margin: number) {
+    return [-margin, margin].some((dx) => [-margin, margin].some((dz) => {
+      const col = this.column(x + dx, z + dz);
+      return col >= 0 && this.lookup[col] >= 0;
+    }));
+  }
+
   private stair(x: number, z: number, max?: number) {
     return stairAt(this.blueprint.params, this.activeLayer, x, z, max);
   }

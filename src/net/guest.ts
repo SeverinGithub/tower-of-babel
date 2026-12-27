@@ -1,4 +1,5 @@
-import type { Command } from '../sim/commands';
+import { moveBelt } from '../sim/belts';
+import { execute, type Command } from '../sim/commands';
 import { deserialize } from '../sim/save';
 import { newPlayer, type Game, type Golem, type Player } from '../sim/state';
 import { PROTOCOL, unpackMachine, type GuestMessage, type HostMessage, type Link, type Position, type StateMessage } from './protocol';
@@ -21,6 +22,8 @@ export class GuestSession {
   private lastHeard = Date.now();
   private readonly alive: ReturnType<typeof setInterval>;
   private ended = false;
+  /** Seit wann der Gast glaubt zu trainieren. */
+  private liftSince = 0;
   onEnd: () => void = () => {};
 
   private constructor(private readonly link: Link, readonly game: Game, id: string, names: [string, string][]) {
@@ -63,6 +66,11 @@ export class GuestSession {
   /** Schickt den Befehl an den Host. Das Ergebnis kommt mit dem nächsten Stand zurück. */
   run(cmd: Command) {
     if (cmd.type === 'blow') this.player.blowing = cmd.machineId;
+    // Das Training läuft sofort hier, sonst käme die Nadel der Verzögerung hinterher
+    if (cmd.type === 'startTraining' || cmd.type === 'lift' || cmd.type === 'stopTraining') {
+      if (!execute(this.game, cmd)) return false;
+      if (cmd.type === 'startTraining') this.liftSince = Date.now();
+    }
     this.send({ t: 'cmd', pos: this.position(), cmd });
     return true;
   }
@@ -79,12 +87,15 @@ export class GuestSession {
     g.recent = new Array<number>(s.rate).fill(s.time);
 
     const online = new Set<string>();
-    for (const [id, name, [x, y, z, yaw, pitch], clay, bricks] of s.players) {
+    for (const [id, name, [x, y, z, yaw, pitch], clay, bricks, training, lift] of s.players) {
       online.add(id);
       this.names.set(id, name);
       const p = (g.players[id] ??= newPlayer(id));
       Object.assign(p, { clay, bricks });
-      if (p !== player) Object.assign(p, { x, y, z, yaw, pitch });
+      if (p !== player) Object.assign(p, { x, y, z, yaw, pitch, training, lift });
+      // Der Host hat abgelehnt, etwa weil jemand schneller auf der Bank war
+      else if (player.lift && !lift && Date.now() - this.liftSince > 1500) player.lift = null;
+      if (p === player && !player.lift) p.training = training;
     }
     for (const id of Object.keys(g.players)) {
       if (online.has(id) || id === player.id) continue;
@@ -94,6 +105,8 @@ export class GuestSession {
 
     for (const row of s.machines) {
       const m = unpackMachine(row), i = g.machines.findIndex((o) => o.id === m.id);
+      const known = g.machines[i];
+      if (m.kind === 'belt' && m.path.length === 0 && known?.kind === 'belt') m.path = known.path;
       if (m.kind === 'golem') {
         this.targets.set(m.id, { x: m.x, z: m.z });
         if (i >= 0) { m.x = g.machines[i].x; m.z = g.machines[i].z; }
@@ -110,6 +123,8 @@ export class GuestSession {
         if (g.tower.placed[e.blockId]) continue;
         g.tower.place(e.blockId);
       }
+      // Eigene Züge sind hier schon gewertet
+      if ((e.type === 'lift' || e.type === 'strengthUp') && e.by === player.id) continue;
       g.events.push(e);
     }
   }
@@ -118,6 +133,7 @@ export class GuestSession {
   update(dt: number) {
     const k = Math.min(1, dt * 11);
     for (const m of this.game.machines) {
+      if (m.kind === 'belt') moveBelt(m, dt);
       const to = m.kind === 'golem' ? this.targets.get(m.id) : undefined;
       if (!to) continue;
       const golem = m as Golem;

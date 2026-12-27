@@ -3,8 +3,9 @@ import { GuestSession } from '../src/net/guest';
 import { HostSession } from '../src/net/host';
 import { cleanName, MAX_PLAYERS, parseCommand, parsePosition, PROTOCOL, type Link } from '../src/net/protocol';
 import { execute, placeBlock } from '../src/sim/commands';
-import { newGame, newMachine, type Game } from '../src/sim/state';
+import { newGame, newMachine, type Belt, type Game } from '../src/sim/state';
 import { step, TICK } from '../src/sim/step';
+import { updateLift } from '../src/sim/training';
 
 /** Zwei verbundene Enden. Nachrichten kommen als Kopie an, wie übers Netz. */
 function pair(): [Link, Link] {
@@ -83,6 +84,61 @@ describe('Koop', () => {
     same(g, late.guest.game);
     same(g, guest.game);
     guest.leave(); late.guest.leave();
+  });
+
+  it('wertet das Hanteltraining eines Gastes sofort und beim Host gleich', async () => {
+    const g = newGame(), host = new HostSession(g, 'p1', 'Host');
+    g.machines.push(newMachine(g.nextId++, 'bench', 6, 20, 0, 75));
+    const machineId = g.machines.at(-1)!.id;
+    const { guest } = await connect(host);
+    const p = guest.player;
+    Object.assign(p, { x: 6, z: 22 });
+    expect(guest.run({ type: 'startTraining', playerId: 'p2', machineId })).toBe(true);
+    for (let i = 0; i < 8; i++) {
+      guest.run({ type: 'lift', playerId: 'p2', pos: p.lift!.target });
+      await settle();
+      for (const q of [p, g.players.p2]) updateLift(q, 1);
+      await run(g, host, 0.2, [guest]);
+    }
+    expect(p.training.level).toBe(1);
+    expect(g.players.p2.training).toEqual(p.training);
+    // Jeder eigene Zug zählt nur einmal, obwohl der Host ihn auch meldet
+    expect(guest.game.events.filter((e) => e.type === 'lift').length).toBe(8);
+    guest.run({ type: 'stopTraining', playerId: 'p2' });
+    await settle();
+    expect(g.players.p2.lift).toBe(null);
+    guest.leave();
+  });
+
+  it('zeigt dem Gast dieselben Bänder, auch beim Verlängern und Abschneiden', async () => {
+    const g = newGame(), host = new HostSession(g, 'p1', 'Host');
+    g.shekel = 1000;
+    g.machines.push(Object.assign(newMachine(g.nextId++, 'crate', 20, 10, 0, 90), { bricks: 50 }));
+    const { guest } = await connect(host);
+    const line = (x: number, z: number, n: number) => Array.from({ length: n * 2 }, (_, i) => (i % 2 ? z + (i - 1) / 2 : x));
+    const belts = () => [g, guest.game].map((q) => q.machines.find((m): m is Belt => m.kind === 'belt')!);
+    const check = () => {
+      const [a, b] = belts();
+      expect(b.path.length).toBe(a.path.length);
+      expect(b.items.length).toBe(a.items.length);
+      a.items.forEach((d, i) => expect(Math.abs(d - b.items[i])).toBeLessThan(0.5));
+    };
+    Object.assign(guest.player, { x: 20, z: 18 });
+    guest.run({ type: 'layBelt', playerId: 'p2', from: null, points: line(20, 11.6, 8) });
+    await settle();
+    await run(g, host, 5, [guest]);
+    check();
+    guest.run({ type: 'layBelt', playerId: 'p2', from: belts()[1].id, points: line(20, 18.6, 7) });
+    await settle();
+    await run(g, host, 5, [guest]);
+    expect(belts()[0].path.length).toBe(14 * 3);
+    check();
+    guest.run({ type: 'cutBelt', playerId: 'p2', machineId: belts()[1].id, at: 9 });
+    await settle();
+    await run(g, host, 3, [guest]);
+    expect(belts()[0].path.length).toBe(10 * 3);
+    check();
+    guest.leave();
   });
 
   it('räumt auf, wenn ein Gast geht, und sagt den anderen Bescheid', async () => {

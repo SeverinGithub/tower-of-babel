@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { CLAY, CRATE, FAN, HOPPER, PLAYER, type ItemKind, type MachineKind } from './data/balance';
 import { t } from './i18n/de';
 import { computeAim, onPlane, type Aim } from './input/aim';
+import { BeltTool } from './input/belt-tool';
 import { Controls } from './input/controls';
+import { sitOnBench } from './render/bench';
 import { Effects } from './render/effects';
 import { Hands } from './render/hands';
 import { MachinesView } from './render/machines-view';
@@ -16,11 +18,13 @@ import { cleanCode, connectTo, isCode, openRoom } from './net/peer';
 import { cleanName } from './net/protocol';
 import { backgroundTicker } from './net/ticker';
 import { BLOCK_HEIGHT, TOWER } from './sim/blueprint';
-import { canBuildAt, clayLimit, execute, placeBlock, price, type Command } from './sim/commands';
+import { canBuildAt, carryLimit, clayLimit, execute, placeBlock, price, type Command } from './sim/commands';
 import { movePlayer } from './sim/movement';
 import { deserialize, serialize } from './sim/save';
-import { newGame, type Game } from './sim/state';
+import { newGame, type Game, type Machine } from './sim/state';
 import { step, TICK } from './sim/step';
+import { updateLift } from './sim/training';
+import { TrainingPanel } from './ui/training';
 import { Ui, type CoopInfo } from './ui/ui';
 
 const SAVE_KEY = 'babel-save', VOLUME_KEY = 'babel-volume', LOOK_KEY = 'babel-look';
@@ -107,6 +111,7 @@ const player = guest?.player ?? game.players.p1;
 // Gäste einer früheren Sitzung können noch im eigenen Spielstand stehen
 if (!guest) for (const id of Object.keys(game.players)) if (id !== player.id) delete game.players[id];
 player.blowing = null;
+player.lift = null;
 let resetting = false;
 const save = () => { if (!resetting && !guest) localStorage.setItem(SAVE_KEY, serialize(game)); };
 
@@ -173,16 +178,24 @@ let build: { kind: MachineKind; rot: number } | null = null;
 let speed = 1;
 let cooldown = 0;
 let finishTime = 0;
+/** Bank, auf der die Kamera sitzt, und wie weit sie dort angekommen ist (0 bis 1). */
+let seatAt: Machine | null = null, seat = 0;
+/** Die Leertaste legt die Hantel ab und soll danach nicht auch noch springen. */
+let spaceUsed = false;
 let lookSpeed = Number(localStorage.getItem(LOOK_KEY) ?? 1);
 
 const controls = new Controls(canvas);
+const beltTool = new BeltTool();
 const run = (c: Command) => guest ? guest.run(c) : execute(game, c);
+
+const training = new TrainingPanel();
 
 function setMode(m: Mode) {
   mode = m;
   ui.close();
   ui.setHud(m === 'play' || m === 'shop');
   if (m === 'play') controls.enable(); else controls.disable();
+  if (m !== 'play' && player.lift) run({ type: 'stopTraining', playerId: player.id });
   if (m !== 'play' && player.blowing !== null) run({ type: 'blow', playerId: player.id, machineId: null });
   if (m === 'menu' || m === 'pause') {
     build = null;
@@ -223,6 +236,20 @@ function handleEvents() {
         save();
         break;
       case 'star': sound.star(); ui.toast(t.toast.star); break;
+      case 'lift':
+        if (e.by !== player.id) break;
+        sound.lift(e.quality, e.combo);
+        training.result(e.quality, e.xp);
+        break;
+      case 'strengthUp': {
+        if (e.by !== player.id) break;
+        sound.layer();
+        training.levelUp(e.level, carryLimit(game, player));
+        const { x, y, z } = camera.position;
+        for (const c of [0xffc533, 0x6fc8f0, 0xe0694f, 0x8fc15a]) effects.burst(x + dir.x * 2.2, y - 0.1, z + dir.z * 2.2, 14, c, 1.7, 0.03, 1);
+        save();
+        break;
+      }
       case 'finished': sound.finish(); save(); setMode('finish'); break;
     }
   }
@@ -233,10 +260,24 @@ function act(aim: Aim, dt: number) {
   cooldown = Math.max(0, cooldown - dt);
   const blowing = controls.mouse.right && aim.canBlow && aim.machine ? aim.machine.id : null;
   if (blowing !== player.blowing) run({ type: 'blow', playerId: player.id, machineId: blowing });
-  if (controls.hit('KeyX') && aim.machine) run({ type: 'remove', playerId: player.id, machineId: aim.machine.id });
+  if (controls.hit('KeyX') && aim.machine) {
+    const machineId = aim.machine.id;
+    run(aim.machine.kind === 'belt' ? { type: 'cutBelt', playerId: player.id, machineId, at: aim.piece } : { type: 'remove', playerId: player.id, machineId });
+  }
   const clicked = controls.hit('Left');
   if (!aim.command || !(clicked || controls.mouse.left) || (cooldown > 0 && !clicked)) return;
   if (run(aim.command)) cooldown = aim.command.type === 'placeBlock' ? 0.13 : 0.32;
+}
+
+function actTraining() {
+  if (controls.hit('Space')) { spaceUsed = true; run({ type: 'stopTraining', playerId: player.id }); return; }
+  if (controls.hit('Left') && player.lift!.rest === 0) run({ type: 'lift', playerId: player.id, pos: player.lift!.pos });
+}
+
+function actBelt(eye: THREE.Vector3) {
+  if (controls.hit('Right')) { if (beltTool.drawing) beltTool.cancel(); else build = null; return; }
+  const command = beltTool.update(game, player.id, eye, dir, controls.hit('Left'), controls.mouse.left);
+  if (command && !run(command)) sound.deny();
 }
 
 function actBuild(b: NonNullable<typeof build>, eye: THREE.Vector3) {
@@ -297,6 +338,7 @@ function tick(dt: number) {
   clock += dt;
   if (mode === 'play') {
     const look = controls.look();
+    if (player.lift) look.x = look.y = 0;
     player.yaw -= look.x * 0.0022 * lookSpeed;
     player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022 * lookSpeed));
     if (controls.hit('KeyQ')) { if (build) build = null; else setMode('shop'); }
@@ -310,18 +352,20 @@ function tick(dt: number) {
   const k = controls.keys;
   const axis = (a: string, b: string, c: string, d: string) =>
     Number(k.has(a) || k.has(b)) - Number(k.has(c) || k.has(d));
+  if (!k.has('Space')) spaceUsed = false;
   const input = {
     forward: axis('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown'), right: axis('KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft'),
-    run: k.has('ShiftLeft') || k.has('ShiftRight'), jump: k.has('Space'),
+    run: k.has('ShiftLeft') || k.has('ShiftRight'), jump: k.has('Space') && !spaceUsed,
   };
-  const moving = mode === 'play' && (input.forward !== 0 || input.right !== 0);
+  const moving = mode === 'play' && !player.lift && (input.forward !== 0 || input.right !== 0);
 
   let aim: Aim | null = null;
   const beforeY = player.y;
   if (running) {
     if (guest) guest.update(dt);
     else for (acc += dt * speed; acc >= TICK; acc -= TICK) step(game);
-    movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
+    for (const p of Object.values(game.players)) updateLift(p, dt);
+    if (!player.lift) movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
   }
   // Stufen weich nehmen statt springen
   eyeOffset += beforeY - player.y;
@@ -342,16 +386,24 @@ function tick(dt: number) {
   } else {
     camera.position.set(player.x, player.y + EYE + eyeOffset, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
+    if (player.lift) seatAt = game.machines.find((m) => m.id === player.lift!.machineId) ?? seatAt;
+    seat = Math.max(0, Math.min(1, seat + (player.lift ? dt : -dt) / 0.35));
+    if (seatAt && seat > 0) sitOnBench(camera, seatAt, seat);
   }
-  hands.group.visible = mode !== 'finish' && mode !== 'menu' && !build;
+  hands.group.visible = mode !== 'finish' && mode !== 'menu' && !build && seat === 0;
   camera.getWorldDirection(dir);
 
   if (mode === 'play') {
-    if (build) actBuild(build, camera.position);
+    if (player.lift) actTraining();
+    else if (build?.kind === 'belt') actBelt(camera.position);
+    else if (build) actBuild(build, camera.position);
     else { aim = computeAim(game, player, camera.position, dir); act(aim, dt); }
   }
-  preview.visible = build !== null;
-  range.visible = range.visible && build !== null;
+  const laying = build?.kind === 'belt';
+  if (!laying) beltTool.cancel();
+  machines.belts.preview(laying ? beltTool.path : null, beltTool.ok);
+  preview.visible = build !== null && !laying;
+  range.visible = range.visible && preview.visible;
   if (player.blowing !== null) {
     blowTimer -= dt;
     if (blowTimer <= 0) {
@@ -368,13 +420,15 @@ function tick(dt: number) {
   world.update(clock);
   tower.update(game, dt, clock, aim?.placeId ?? null, mode === 'menu' || (mode === 'play' && k.has('KeyB')));
   machines.update(game, dt, clock);
+  machines.belts.update(game, camera.position, clock);
   players.update(game, player.id, (guest ?? hostSession)?.names ?? NO_NAMES, dt);
   effects.update(dt);
   hands.update(player, dt, moving, player.clay / Math.max(CLAY.perMold, clayLimit(game)), player.blowing !== null);
   if (!document.hidden) renderer.render(world.scene, camera);
   if (!document.hidden) tower.afterRender();
 
-  ui.update(game, player, aim, build?.kind ?? null);
+  ui.update(game, player, aim, build?.kind ?? null, laying ? beltTool : null);
+  training.update(player);
   ui.updatePops(dt, (x, y, z) => {
     tmp.set(x, y, z).project(camera);
     return tmp.z > 1 ? null : { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
