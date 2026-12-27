@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CLAY, CRATE, FAN, HOPPER, PLAYER, type ItemKind, type MachineKind } from './data/balance';
 import { t } from './i18n/de';
 import { computeAim, onPlane, type Aim } from './input/aim';
+import { BeltTool } from './input/belt-tool';
 import { Controls } from './input/controls';
 import { sitOnBench } from './render/bench';
 import { Effects } from './render/effects';
@@ -184,6 +185,7 @@ let spaceUsed = false;
 let lookSpeed = Number(localStorage.getItem(LOOK_KEY) ?? 1);
 
 const controls = new Controls(canvas);
+const beltTool = new BeltTool();
 const run = (c: Command) => guest ? guest.run(c) : execute(game, c);
 
 const training = new TrainingPanel();
@@ -258,7 +260,10 @@ function act(aim: Aim, dt: number) {
   cooldown = Math.max(0, cooldown - dt);
   const blowing = controls.mouse.right && aim.canBlow && aim.machine ? aim.machine.id : null;
   if (blowing !== player.blowing) run({ type: 'blow', playerId: player.id, machineId: blowing });
-  if (controls.hit('KeyX') && aim.machine) run({ type: 'remove', playerId: player.id, machineId: aim.machine.id });
+  if (controls.hit('KeyX') && aim.machine) {
+    const machineId = aim.machine.id;
+    run(aim.machine.kind === 'belt' ? { type: 'cutBelt', playerId: player.id, machineId, at: aim.piece } : { type: 'remove', playerId: player.id, machineId });
+  }
   const clicked = controls.hit('Left');
   if (!aim.command || !(clicked || controls.mouse.left) || (cooldown > 0 && !clicked)) return;
   if (run(aim.command)) cooldown = aim.command.type === 'placeBlock' ? 0.13 : 0.32;
@@ -267,6 +272,12 @@ function act(aim: Aim, dt: number) {
 function actTraining() {
   if (controls.hit('Space')) { spaceUsed = true; run({ type: 'stopTraining', playerId: player.id }); return; }
   if (controls.hit('Left') && player.lift!.rest === 0) run({ type: 'lift', playerId: player.id, pos: player.lift!.pos });
+}
+
+function actBelt(eye: THREE.Vector3) {
+  if (controls.hit('Right')) { if (beltTool.drawing) beltTool.cancel(); else build = null; return; }
+  const command = beltTool.update(game, player.id, eye, dir, controls.hit('Left'), controls.mouse.left);
+  if (command && !run(command)) sound.deny();
 }
 
 function actBuild(b: NonNullable<typeof build>, eye: THREE.Vector3) {
@@ -384,11 +395,15 @@ function tick(dt: number) {
 
   if (mode === 'play') {
     if (player.lift) actTraining();
+    else if (build?.kind === 'belt') actBelt(camera.position);
     else if (build) actBuild(build, camera.position);
     else { aim = computeAim(game, player, camera.position, dir); act(aim, dt); }
   }
-  preview.visible = build !== null;
-  range.visible = range.visible && build !== null;
+  const laying = build?.kind === 'belt';
+  if (!laying) beltTool.cancel();
+  machines.belts.preview(laying ? beltTool.path : null, beltTool.ok);
+  preview.visible = build !== null && !laying;
+  range.visible = range.visible && preview.visible;
   if (player.blowing !== null) {
     blowTimer -= dt;
     if (blowTimer <= 0) {
@@ -405,13 +420,14 @@ function tick(dt: number) {
   world.update(clock);
   tower.update(game, dt, clock, aim?.placeId ?? null, mode === 'menu' || (mode === 'play' && k.has('KeyB')));
   machines.update(game, dt, clock);
+  machines.belts.update(game, camera.position, clock);
   players.update(game, player.id, (guest ?? hostSession)?.names ?? NO_NAMES, dt);
   effects.update(dt);
   hands.update(player, dt, moving, player.clay / Math.max(CLAY.perMold, clayLimit(game)), player.blowing !== null);
   if (!document.hidden) renderer.render(world.scene, camera);
   if (!document.hidden) tower.afterRender();
 
-  ui.update(game, player, aim, build?.kind ?? null);
+  ui.update(game, player, aim, build?.kind ?? null, laying ? beltTool : null);
   training.update(player);
   ui.updatePops(dt, (x, y, z) => {
     tmp.set(x, y, z).project(camera);

@@ -1,0 +1,179 @@
+// Förderbänder. Ein Band ist eine Linie aus Punkten im Abstand von einem Meter. Ein Ziegel darauf ist
+// nur eine Zahl: sein Weg vom Anfang in Metern. Der vorderste steht zuerst in der Liste.
+import { BELT, FOOTPRINT, PRICES, WORLD } from '../data/balance';
+import { rampAt } from './stairs';
+import type { Belt, Crate, Game } from './state';
+
+export interface Point { x: number; y: number; z: number }
+
+export const beltLength = (b: { path: number[] }) => b.path.length / 3 - 1;
+export const pathPoint = (path: number[], i: number): Point => ({ x: path[i * 3], y: path[i * 3 + 1], z: path[i * 3 + 2] });
+export const beltEnd = (b: { path: number[] }) => pathPoint(b.path, beltLength(b));
+
+/** Nächster Punkt des Bandes, als Nummer. `y` hält übereinander liegende Umrundungen auseinander. */
+export function nearestPiece(b: { path: number[] }, x: number, y: number, z: number) {
+  let at = 0, dist = Infinity;
+  for (let i = 0; i < b.path.length; i += 3) {
+    const d = Math.hypot(b.path[i] - x, b.path[i + 1] - y, b.path[i + 2] - z);
+    if (d < dist) { dist = d; at = i / 3; }
+  }
+  return { at, dist };
+}
+
+/** Höhe, auf der ein Band hier liegen kann. null, wo der Turm im Weg ist oder nichts trägt. */
+export function beltHeight(g: Game, x: number, z: number, near: number): number | null {
+  const { tower } = g, { params } = tower.blueprint;
+  if (z > WORLD.waterZ - 1.4 || z < WORLD.minZ || Math.abs(x) > WORLD.halfWidth) return null;
+  const ramp = rampAt(params, tower.activeLayer, x, z, near + BELT.maxStep);
+  const y = ramp ? ramp.y : tower.footprint(x, z, 0.4) ? null : 0;
+  if (y === null || Math.abs(y - near) > BELT.maxStep || tower.blocked(x, z, y + 0.3, y + 1)) return null;
+  return y;
+}
+
+/** Ist hier Platz? `path` ist das Stück, das gerade verlegt wird, `from` das Band, das es verlängert. */
+function free(g: Game, x: number, y: number, z: number, path: number[], from: Belt | null) {
+  const hits = (p: number[], end: number) => {
+    for (let i = 0; i < end; i += 3) {
+      if (Math.abs(p[i + 1] - y) < 1.5 && Math.hypot(p[i] - x, p[i + 2] - z) < BELT.width) return true;
+    }
+    return false;
+  };
+  if (hits(path, path.length - 6)) return false;
+  return g.machines.every((m) => {
+    if (m.kind === 'golem') return true;
+    if (m.kind === 'belt') return !hits(m.path, m === from ? m.path.length - 6 : m.path.length);
+    return y > 1 || Math.hypot(m.x - x, m.z - z) >= FOOTPRINT[m.kind] + BELT.width / 2;
+  });
+}
+
+/** Anfang für ein neues Band. Nah an einem Bandende wird dieses verlängert. */
+export function beltStart(g: Game, at: Point): { from: Belt | null; path: number[] } | null {
+  for (const m of g.machines) {
+    if (m.kind !== 'belt') continue;
+    const e = beltEnd(m);
+    if (Math.hypot(e.x - at.x, e.y - at.y, e.z - at.z) < BELT.snap) return { from: m, path: [e.x, e.y, e.z] };
+  }
+  const y = beltHeight(g, at.x, at.z, at.y);
+  return y !== null && free(g, at.x, y, at.z, [], null) ? { from: null, path: [at.x, y, at.z] } : null;
+}
+
+const heading = (path: number[], from: Belt | null) => {
+  const p = path.length >= 6 ? path : from && from.path.length >= 6 ? from.path : null;
+  if (!p) return null;
+  const n = p.length;
+  return Math.atan2(p[n - 3] - p[n - 6], p[n - 1] - p[n - 4]);
+};
+
+/**
+ * Zieht das angefangene Band Meter für Meter auf `to` zu. Kurven werden rund, weil jedes Stück nur wenig
+ * abknicken darf. Zeigt man zurück, wird es wieder kürzer. Gibt false zurück, wenn etwas im Weg ist.
+ */
+export function drawBelt(g: Game, path: number[], from: Belt | null, to: { x: number; z: number }, maxPieces: number) {
+  const gap = (i: number) => Math.hypot(path[i] - to.x, path[i + 2] - to.z);
+  while (path.length >= 6 && gap(path.length - 6) < gap(path.length - 3) && gap(path.length - 6) < 1.4) path.length -= 3;
+  for (let guard = 0; guard < 12; guard++) {
+    const n = path.length;
+    if (gap(n - 3) < 1) return true;
+    if (n / 3 > maxPieces) return false;
+    let a = Math.atan2(to.x - path[n - 3], to.z - path[n - 1]);
+    const last = heading(path, from);
+    if (last !== null) {
+      const turn = Math.atan2(Math.sin(a - last), Math.cos(a - last));
+      if (Math.abs(turn) > Math.PI * 0.6) return true;
+      a = last + Math.max(-BELT.maxTurn, Math.min(BELT.maxTurn, turn));
+    }
+    const x = path[n - 3] + Math.sin(a), z = path[n - 1] + Math.cos(a);
+    const y = beltHeight(g, x, z, path[n - 2]);
+    if (y === null || !free(g, x, y, z, path, from)) return false;
+    path.push(x, y, z);
+  }
+  return true;
+}
+
+/** Prüft ein fertig gezogenes Band und rechnet die Höhen selbst aus. `points` sind x und z im Wechsel. */
+export function planBelt(g: Game, from: Belt | null, points: number[]): number[] | null {
+  const pieces = points.length / 2 - 1;
+  if (!Number.isInteger(pieces) || pieces < 1 || pieces > BELT.maxPieces) return null;
+  const end = from && beltEnd(from);
+  if (end && Math.hypot(end.x - points[0], end.z - points[1]) > 0.1) return null;
+  const path: number[] = [];
+  for (let i = 0; i < points.length; i += 2) {
+    const x = points[i], z = points[i + 1], n = path.length;
+    if (n === 0 && end) { path.push(end.x, end.y, end.z); continue; }
+    if (n > 0 && Math.abs(Math.hypot(x - path[n - 3], z - path[n - 1]) - 1) > 0.05) return null;
+    // Den Anfang sucht die Höhe selbst: erst der Boden, sonst die Treppe von oben her
+    const y = n > 0 ? beltHeight(g, x, z, path[n - 2]) : startHeight(g, x, z);
+    if (y === null || !free(g, x, y, z, path, from)) return null;
+    path.push(x, y, z);
+  }
+  return path;
+}
+const startHeight = (g: Game, x: number, z: number) => beltHeight(g, x, z, g.tower.surface(x, z));
+
+export const beltCost = (path: number[]) => (path.length / 3 - 1) * PRICES.belt.base;
+
+const crateAt = (g: Game, p: Point, skip?: Point) => g.machines.filter((m): m is Crate =>
+  m.kind === 'crate' && p.y < 1 && Math.hypot(m.x - p.x, m.z - p.z) <= BELT.crateReach
+  && !(skip && Math.hypot(m.x - skip.x, m.z - skip.z) <= BELT.crateReach));
+
+export const beltSources = (g: Game, path: number[]) => crateAt(g, pathPoint(path, 0));
+const beltTargets = (g: Game, b: Belt) => crateAt(g, beltEnd(b), pathPoint(b.path, 0));
+/** Endet das Band in einer Kiste, holt dort niemand Ziegel vom Band. */
+export const endsInCrate = (g: Game, b: Belt) => beltTargets(g, b).length > 0;
+
+/** Schiebt die Ziegel weiter. Gäste rufen das selbst auf, damit zwischen zwei Nachrichten nichts stockt. */
+export function moveBelt(b: Belt, dt: number) {
+  let limit = beltLength(b);
+  const { items } = b, way = BELT.speed * dt;
+  for (let i = 0; i < items.length; i++) {
+    items[i] = Math.max(items[i], Math.min(limit, items[i] + way));
+    limit = items[i] - BELT.gap;
+  }
+}
+
+export function updateBelt(g: Game, b: Belt, dt: number) {
+  moveBelt(b, dt);
+  const { items } = b;
+  if (items.length && items[0] >= beltLength(b)) {
+    const crate = beltTargets(g, b).find((c) => c.bricks < BELT.crateCapacity);
+    if (crate) { items.shift(); crate.bricks++; b.rev++; }
+  }
+  if (items.length && items[items.length - 1] < BELT.gap) return;
+  const crate = beltSources(g, b.path).find((c) => c.bricks > 0);
+  if (crate) { crate.bricks--; items.push(0); b.rev++; }
+}
+
+/** Ziegel zwischen zwei Stellen des Bandes. */
+export const bricksBetween = (b: Belt, from: number, to: number) => b.items.reduce((n, d) => n + Number(d >= from && d <= to), 0);
+
+/** Nimmt höchstens `max` Ziegel aus diesem Abschnitt, die vordersten zuerst. */
+export function takeFromBelt(b: Belt, from: number, to: number, max: number) {
+  const first = b.items.findIndex((d) => d <= to);
+  if (first < 0) return 0;
+  let n = 0;
+  while (n < max && first + n < b.items.length && b.items[first + n] >= from) n++;
+  if (n > 0) { b.items.splice(first, n); b.rev++; }
+  return n;
+}
+
+/** Schneidet das Band ab Punkt `at` ab. Gibt die Zahl der entfernten Stücke zurück. */
+export function cutBelt(b: Belt, at: number) {
+  const removed = beltLength(b) - at;
+  b.path.length = (at + 1) * 3;
+  b.items = b.items.filter((d) => d <= at);
+  b.rev++;
+  b.pathRev++;
+  return removed;
+}
+
+/** Anfang des Staus in Metern. Ohne Stau die Länge des Bandes. */
+export function jamStart(b: Belt) {
+  const length = beltLength(b);
+  let limit = length, start = length;
+  for (const d of b.items) {
+    if (d < limit - 0.02) break;
+    start = d;
+    limit = d - BELT.gap;
+  }
+  return start;
+}

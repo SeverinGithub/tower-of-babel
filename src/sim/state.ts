@@ -36,6 +36,15 @@ export interface Mold extends MachineBase { kind: 'mold'; clay: number; dry: num
 export interface Fan extends MachineBase { kind: 'fan' }
 export interface Crate extends MachineBase { kind: 'crate'; bricks: number; timer: number }
 export interface Hopper extends MachineBase { kind: 'hopper'; timer: number }
+export interface Belt extends MachineBase {
+  kind: 'belt';
+  /** x, y, z im Wechsel, ein Punkt pro Meter. */
+  path: number[];
+  /** Weg jedes Ziegels vom Anfang, der vorderste zuerst. */
+  items: number[];
+  /** Zählen hoch, wenn Ziegel dazukommen oder gehen und wenn sich die Strecke ändert. */
+  rev: number; pathRev: number;
+}
 export interface Bench extends MachineBase { kind: 'bench' }
 export type GolemPhase = 'fetch' | 'approach' | 'climb' | 'search' | 'deliver' | 'place' | 'return';
 export interface Golem extends MachineBase {
@@ -47,7 +56,7 @@ export interface Golem extends MachineBase {
   target: number | null;
   timer: number;
 }
-export type Machine = Mold | Fan | Crate | Hopper | Golem | Bench;
+export type Machine = Mold | Fan | Crate | Hopper | Golem | Bench | Belt;
 
 export interface Stats {
   scoops: number; filled: number; blown: number; taken: number;
@@ -97,6 +106,7 @@ export function newMachine(id: number, kind: MachineKind, x: number, z: number, 
     case 'fan': return { ...base, kind };
     case 'crate': return { ...base, kind, bricks: 0, timer: 0 };
     case 'bench': return { ...base, kind };
+    case 'belt': return { ...base, kind, path: [x, 0, z], items: [], rev: 0, pathRev: 0 };
     case 'hopper': return { ...base, kind, timer: 0 };
     case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0 };
   }

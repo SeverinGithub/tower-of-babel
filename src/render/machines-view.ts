@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CLAY, type MachineKind } from '../data/balance';
 import type { Game, Golem, Machine } from '../sim/state';
 import { Barbell, benchBody } from './bench';
+import { BeltsView, beltPiece } from './belts-view';
 import { box, merge, tint } from './world';
 
 const WOOD = 0x9a6a3c, DARK = 0x6f4826, ROPE = 0xd8bd86, CLOTH = 0x2f6f8f;
@@ -40,6 +41,7 @@ function bodyGeometry(kind: MachineKind): THREE.BufferGeometry {
       return merge(p);
     }
     case 'bench': return benchBody();
+    case 'belt': return beltPiece();
     case 'golem': return golemBody();
   }
 }
@@ -79,6 +81,7 @@ interface View {
 /** Zeichnet Maschinen, lose Ziegel und Lehmlinge. */
 export class MachinesView {
   readonly group = new THREE.Group();
+  readonly belts = new BeltsView();
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly geometries = new Map<MachineKind, THREE.BufferGeometry>();
   private readonly views = new Map<number, View>();
@@ -93,6 +96,7 @@ export class MachinesView {
   private readonly dry = new THREE.Color(0xcf9a66);
 
   constructor() {
+    this.group.add(this.belts.group);
     for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench'] as const) this.geometries.set(k, bodyGeometry(k));
     this.golems = new THREE.InstancedMesh(this.geometries.get('golem')!, this.material, MAX_GOLEMS);
     for (const m of [this.bricks, this.golems, this.hats]) {
@@ -150,6 +154,7 @@ export class MachinesView {
     const alive = new Set<number>();
     for (const m of g.machines) {
       alive.add(m.id);
+      if (m.kind === 'belt') continue;
       if (m.kind === 'golem') { this.drawGolem(g, m, dt, time); continue; }
       const v = this.views.get(m.id) ?? this.create(m);
       if (m.kind === 'mold') {

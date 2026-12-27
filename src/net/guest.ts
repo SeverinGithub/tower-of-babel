@@ -1,3 +1,4 @@
+import { moveBelt } from '../sim/belts';
 import { execute, type Command } from '../sim/commands';
 import { deserialize } from '../sim/save';
 import { newPlayer, type Game, type Golem, type Player } from '../sim/state';
@@ -104,6 +105,8 @@ export class GuestSession {
 
     for (const row of s.machines) {
       const m = unpackMachine(row), i = g.machines.findIndex((o) => o.id === m.id);
+      const known = g.machines[i];
+      if (m.kind === 'belt' && m.path.length === 0 && known?.kind === 'belt') m.path = known.path;
       if (m.kind === 'golem') {
         this.targets.set(m.id, { x: m.x, z: m.z });
         if (i >= 0) { m.x = g.machines[i].x; m.z = g.machines[i].z; }
@@ -130,6 +133,7 @@ export class GuestSession {
   update(dt: number) {
     const k = Math.min(1, dt * 11);
     for (const m of this.game.machines) {
+      if (m.kind === 'belt') moveBelt(m, dt);
       const to = m.kind === 'golem' ? this.targets.get(m.id) : undefined;
       if (!to) continue;
       const golem = m as Golem;

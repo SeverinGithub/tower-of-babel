@@ -1,10 +1,10 @@
 // Nachrichten zwischen Host und Gästen. Der Host rechnet das Spiel, Gäste schicken Befehle.
-import { WORLD, type MachineKind, type UpgradeKind } from '../data/balance';
+import { BELT, WORLD, type MachineKind, type UpgradeKind } from '../data/balance';
 import type { Command } from '../sim/commands';
 import type { Game, GameEvent, GolemPhase, Lift, Machine, Player, Stats } from '../sim/state';
 
 /** Erhöhen, sobald alte und neue Fassungen nicht mehr zusammen spielen können. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const MAX_PLAYERS = 8;
 
 /** Eine Verbindung zu genau einer Gegenstelle. Reihenfolge und Zustellung sind garantiert. */
@@ -51,17 +51,22 @@ export function packMachine(m: Machine): MachineRow {
   const row: MachineRow = [m.id, m.kind, round(m.x), round(m.z), round(m.rot), m.paid];
   if (m.kind === 'mold') row.push(m.clay, round(m.dry), m.bricks);
   if (m.kind === 'crate') row.push(m.bricks);
+  // Weg auf zwei Stellen genau. Den Weg lässt der Host weg, solange der Gast ihn schon hat.
+  if (m.kind === 'belt') row.push(m.path.map(round).join(' '), m.items.map(round).join(' '), m.rev, m.pathRev);
   if (m.kind === 'golem') row.push(m.phase, m.bricks, round(m.timer));
   return row;
 }
 
+const numbers = (v: unknown) => (v ? String(v).split(' ').map(Number) : []);
+
 export function unpackMachine(row: MachineRow): Machine {
-  const [id, kind, x, z, rot, paid, a, b, c] = row;
+  const [id, kind, x, z, rot, paid, a, b, c, d] = row;
   const base = { id, x, z, rot, paid };
   switch (kind) {
     case 'mold': return { ...base, kind, clay: a as number, dry: b as number, bricks: c as number };
     case 'crate': return { ...base, kind, bricks: a as number, timer: 0 };
     case 'golem': return { ...base, kind, phase: a as GolemPhase, bricks: b as number, timer: c as number, ramp: 0, target: null };
+    case 'belt': return { ...base, kind, path: numbers(a), items: numbers(b), rev: c as number, pathRev: d as number };
     case 'hopper': return { ...base, kind, timer: 0 };
     case 'fan': case 'bench': return { ...base, kind };
   }
@@ -90,6 +95,10 @@ export function parseCommand(v: unknown, playerId: string): Command | null {
   const c = v as Record<string, unknown>;
   switch (c.type) {
     case 'scoop': return { type: 'scoop', playerId };
+    case 'layBelt':
+      return (c.from === null || finite(c.from)) && Array.isArray(c.points) && c.points.length <= (BELT.maxPieces + 1) * 2 && c.points.every(finite)
+        ? { type: 'layBelt', playerId, from: c.from, points: c.points } : null;
+    case 'cutBelt': return finite(c.machineId) && finite(c.at) ? { type: 'cutBelt', playerId, machineId: c.machineId, at: c.at } : null;
     case 'stopTraining': return { type: 'stopTraining', playerId };
     case 'lift': return finite(c.pos) ? { type: 'lift', playerId, pos: clamp(c.pos, 0, 1) } : null;
     case 'fillMold': case 'takeBricks': case 'remove': case 'startTraining':
