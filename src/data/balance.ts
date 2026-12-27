@@ -1,0 +1,68 @@
+// Alle Balancing-Zahlen. Preise in Schekel, Zeiten in Sekunden, Längen in Metern.
+
+export type MachineKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem';
+export type UpgradeKind = 'strength' | 'speed' | 'bowl';
+export type ItemKind = MachineKind | UpgradeKind;
+
+export const PRICES: Record<ItemKind, { base: number; growth: number; max?: number }> = {
+  mold: { base: 15, growth: 1.15 },
+  strength: { base: 25, growth: 1.5 },
+  speed: { base: 30, growth: 1.6, max: 10 },
+  bowl: { base: 40, growth: 1, max: 1 },
+  fan: { base: 60, growth: 1.25 },
+  crate: { base: 90, growth: 1.25 },
+  hopper: { base: 130, growth: 1.3 },
+  golem: { base: 160, growth: 1.22 },
+};
+
+export const REFUND = 0.5;
+
+export const CLAY = {
+  perMold: 3,
+  bowlCapacity: 3,
+  /** Mit der größeren Schale: Lehm pro Schaufel und Fassungsvermögen. */
+  bigScoop: 3,
+  bigCapacity: 9,
+};
+
+export const MOLD = { bricks: 3, dryTime: 16, blowFactor: 3 };
+
+export const PLAYER = {
+  carry: 3,
+  walk: 4.6,
+  run: 7.4,
+  speedPerLevel: 0.08,
+  reach: 5.5,
+  /** So weit nach oben oder unten lassen sich Blöcke setzen. */
+  reachUp: 2.5,
+  jump: 5.2,
+  gravity: 16,
+  height: 1.7,
+  radius: 0.3,
+  /** Etwas mehr als eine Blockhöhe, damit die Rampe begehbar ist. */
+  stepUp: 0.68,
+};
+
+export const FAN = { radius: 4, bonus: 1 };
+export const CRATE = { radius: 5, capacity: 60, interval: 0.5 };
+export const HOPPER = { radius: 4.5, interval: 0.5, minZ: 22 };
+export const GOLEM = { carry: 3, speed: 3.2, patience: 4, placeTime: 0.35 };
+
+export const STAR = { every: 200, duration: 90, factor: 30 };
+
+export const blockValue = (layer: number) => 2 + Math.floor(layer / 3);
+
+/** Platzbedarf auf dem Boden als Kreisradius. */
+export const FOOTPRINT: Record<MachineKind, number> = {
+  mold: 0.75, fan: 0.5, crate: 0.85, hopper: 0.95, golem: 0.4,
+};
+
+export const WORLD = {
+  /** Ab hier beginnt das Lehmufer, danach das Wasser. */
+  bankZ: 29.5,
+  waterZ: 32,
+  halfWidth: 45,
+  minZ: -45,
+  /** Um den Turm bleibt ein Weg frei. */
+  towerMargin: 1.6,
+};

@@ -1,0 +1,111 @@
+import { generateBlueprint, TOWERS } from './blueprint';
+import { Tower } from './tower';
+import type { MachineKind, UpgradeKind } from '../data/balance';
+
+export interface Player {
+  id: string;
+  x: number; y: number; z: number;
+  vy: number;
+  grounded: boolean;
+  yaw: number; pitch: number;
+  clay: number;
+  bricks: number;
+  /** Form, die gerade angepustet wird. */
+  blowing: number | null;
+}
+
+interface MachineBase { id: number; x: number; z: number; rot: number; paid: number }
+export interface Mold extends MachineBase { kind: 'mold'; clay: number; dry: number; bricks: number }
+export interface Fan extends MachineBase { kind: 'fan' }
+export interface Crate extends MachineBase { kind: 'crate'; bricks: number; timer: number }
+export interface Hopper extends MachineBase { kind: 'hopper'; timer: number }
+export type GolemPhase = 'fetch' | 'approach' | 'climb' | 'search' | 'deliver' | 'place' | 'return';
+export interface Golem extends MachineBase {
+  kind: 'golem';
+  phase: GolemPhase;
+  bricks: number;
+  /** Fortschritt auf der Spiralrampe in Umdrehungen. */
+  ramp: number;
+  target: number | null;
+  timer: number;
+}
+export type Machine = Mold | Fan | Crate | Hopper | Golem;
+
+export interface Stats {
+  scoops: number; filled: number; blown: number; taken: number;
+  placedByHand: number; placedByGolems: number;
+  bought: number; built: number; earned: number; stars: number;
+}
+
+export type GameEvent =
+  | { type: 'scoop' | 'fill' | 'take' | 'buy' | 'remove'; x: number; z: number }
+  | { type: 'moldReady'; x: number; z: number }
+  | { type: 'place'; blockId: number; value: number; star: boolean; by: string }
+  | { type: 'layer'; layer: number }
+  | { type: 'star'; blockId: number }
+  | { type: 'finished' };
+
+export interface Game {
+  seed: number;
+  time: number;
+  shekel: number;
+  tower: Tower;
+  players: Record<string, Player>;
+  upgrades: Record<UpgradeKind, number>;
+  machines: Machine[];
+  nextId: number;
+  star: { blockId: number; until: number } | null;
+  stats: Stats;
+  finishedAt: number | null;
+  /** Nicht gespeichert: Ereignisse für Bild und Ton, Zeitpunkte der letzten Blöcke. */
+  events: GameEvent[];
+  recent: number[];
+}
+
+export function newPlayer(id: string): Player {
+  return {
+    id, x: 0, y: 0, z: 20, vy: 0, grounded: true, yaw: Math.PI, pitch: -0.12,
+    clay: 0, bricks: 0, blowing: null,
+  };
+}
+
+export function newMachine(id: number, kind: MachineKind, x: number, z: number, rot: number, paid: number): Machine {
+  const base = { id, x, z, rot, paid };
+  switch (kind) {
+    case 'mold': return { ...base, kind, clay: 0, dry: 0, bricks: 0 };
+    case 'fan': return { ...base, kind };
+    case 'crate': return { ...base, kind, bricks: 0, timer: 0 };
+    case 'hopper': return { ...base, kind, timer: 0 };
+    case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0 };
+  }
+}
+
+export function emptyGame(seed: number): Game {
+  return {
+    seed, time: 0, shekel: 0,
+    tower: new Tower(generateBlueprint(TOWERS.alpha)),
+    players: {}, upgrades: { strength: 0, speed: 0, bowl: 0 },
+    machines: [], nextId: 1, star: null,
+    stats: {
+      scoops: 0, filled: 0, blown: 0, taken: 0, placedByHand: 0, placedByGolems: 0,
+      bought: 0, built: 0, earned: 0, stars: 0,
+    },
+    finishedAt: null, events: [], recent: [],
+  };
+}
+
+export function newGame(seed = 1): Game {
+  const g = emptyGame(seed);
+  g.players.p1 = newPlayer('p1');
+  for (const x of [-2.4, 0, 2.4]) g.machines.push(newMachine(g.nextId++, 'mold', x, 24.5, 0, 0));
+  return g;
+}
+
+/** Zufallszahl aus dem gespeicherten Seed (mulberry32). */
+export function random(g: Game) {
+  g.seed = (g.seed + 0x6d2b79f5) | 0;
+  let t = g.seed;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}

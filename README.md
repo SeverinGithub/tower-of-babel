@@ -2,15 +2,33 @@
 
 Ein 3D-Incremental-Game im Browser: Du schöpfst Lehm am Euphrat, trocknest Ziegel und füllst damit Block für Block die Blaupause des Turms von Babel. Jeder Block bringt Geld, und nach und nach übernehmen Maschinen und Lehmlinge die Arbeit.
 
-**Stand:** Konzept fertig, noch kein Spielcode. Der nächste Schritt ist die Alpha.
+**Stand:** Die erste rohe Alpha ist spielbar, vom ersten Klumpen Lehm bis zur Turmspitze (4.857 Blöcke). Als Nächstes: gemeinsam spielen und die Startwerte anpassen ([Issue 2](../../issues/2)).
 
-## Die Alpha bauen
+## Spiel starten
 
-Das macht **einer** von uns, bevor die Todos verteilt werden. Im Projektordner Claude Code starten und eingeben:
+Braucht [Node.js](https://nodejs.org) ab Version 22.
 
-> Lies prompts/01-alpha.md und setze es vollständig um.
+```bash
+npm install
+npm run dev
+```
 
-## Danach zusammen weiterbauen
+Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse gibt es Tasten für Geld (M), zehnfaches Tempo (T) und „Schicht füllen“ (L).
+
+| Taste | Wirkung |
+| --- | --- |
+| WASD, Shift, Leertaste | laufen, rennen, springen |
+| Linksklick (auch halten) | Lehm schöpfen, Form füllen, Ziegel nehmen und setzen |
+| Rechtsklick halten | Form trocken pusten |
+| Q | Baumenü |
+| R, Rechtsklick | beim Bauen: drehen, abbrechen |
+| X | angesehene Maschine abreißen, halber Preis zurück |
+| B halten | ganzen Turm als Geisterbild zeigen |
+| Esc | Pause, Lautstärke, neu anfangen |
+
+Der Spielstand liegt im Browser und wird automatisch gespeichert.
+
+## Zusammen weiterbauen
 
 Alle Todos sind [GitHub Issues](../../issues). Ein Todo erledigen:
 
@@ -30,4 +48,5 @@ Claude trägt dich beim Issue ein, arbeitet auf einem eigenen Branch und öffnet
 | [docs/GAME-DESIGN.md](docs/GAME-DESIGN.md) | Das Spiel: Vorbild, Mechaniken, eigene Ideen, Zahlen |
 | [CLAUDE.md](CLAUDE.md) | Regeln für Code und Zusammenarbeit, liest Claude automatisch |
 | [prompts/](prompts) | Fertige Prompts zum Starten |
-| [reference/blueprint.mjs](reference/blueprint.mjs) | Durchgerechnete Turmform |
+| [src/data/balance.ts](src/data/balance.ts) | Alle Preise, Zeiten und Werte |
+| [src/sim/blueprint.ts](src/sim/blueprint.ts) | Durchgerechnete Turmform |

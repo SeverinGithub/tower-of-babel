@@ -1,8 +1,10 @@
 # Prompt: erste rohe Alpha
 
+> Umgesetzt am 27.12.2026. Bleibt als Beschreibung der Alpha stehen.
+
 Bau die erste spielbare Alpha von „How They Built the Tower of Babel“, einem 3D-Incremental-Game im Browser aus der Egoperspektive.
 
-Lies zuerst `CLAUDE.md` (Technik, Aufbau, Regeln), `docs/GAME-DESIGN.md` (Konzept und Startwerte) und `reference/blueprint.mjs` (Turmform).
+Lies zuerst `CLAUDE.md` (Technik, Aufbau, Regeln), `docs/GAME-DESIGN.md` (Konzept und Startwerte) und `src/sim/blueprint.ts` (Turmform).
 
 Die Alpha soll eine Frage beantworten: Macht die Schleife aus Lehm, Trocknen, Setzen und Automatisieren Spaß? Deshalb zählt ein flüssiger, vollständiger Ablauf mehr als Inhalt oder Grafik. Einfache Formen aus Three.js-Geometrie genügen, das Spielgefühl beim Setzen eines Blocks aber nicht: Das passiert 4.857-mal und muss sich jedes Mal gut anfühlen.
 
@@ -26,7 +28,7 @@ Ich schöpfe Lehm, fülle eine Form, puste sie trocken, nehme die Ziegel und tra
 - Beim Setzen rastet der Ziegel in den nächsten freien Platz der aktiven Schicht nahe dem Blickpunkt ein. Gedrückt halten setzt weiter, solange Ziegel da sind. Niemand soll einzelne Pixel treffen müssen.
 
 **Turm**
-- `reference/blueprint.mjs` nach TypeScript übertragen und den Alpha-Turm verwenden: 4.857 Blöcke, 32 Schichten.
+- Den Alpha-Turm aus `src/sim/blueprint.ts` verwenden: 4.857 Blöcke, 32 Schichten.
 - Nur die aktive Schicht leuchtet. Ist sie voll, gibt es einen kleinen Moment mit Ton und Lichtwelle, dann leuchtet die nächste.
 - Gedrückte Taste B zeigt den ganzen Turm als Geisterbild.
 - Gesetzte Ziegel unterscheiden sich leicht im Farbton, damit die Wand lebendig aussieht.

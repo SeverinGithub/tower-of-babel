@@ -68,7 +68,7 @@ Ein Monument wirkt erst, wenn es ganz steht. Besseres Material macht den Segen s
 
 ## Die Turmform
 
-`reference/blueprint.mjs` erzeugt die Blaupause: konzentrische Blockringe, ein sich verjüngender Rundturm, Bogenfenster und eine Terrasse, die als durchgehende Spirale nach oben läuft.
+`src/sim/blueprint.ts` erzeugt die Blaupause: konzentrische Blockringe, ein sich verjüngender Rundturm, Bogenfenster und eine Terrasse, die als durchgehende Spirale nach oben läuft.
 
 | Turm | Blöcke | Schichten | Umrundungen | Höhe |
 | --- | --- | --- | --- | --- |
@@ -81,29 +81,21 @@ Die Terrasse ist nur begehbar, wenn die Schichten darunter fertig sind. Wo die a
 
 ## Startwerte
 
-Das sind Schätzungen zum Losspielen, noch nicht erprobt. Sie gehören in `src/data/`.
+Die Werte stehen in `src/data/balance.ts`, nur dort. Hier steht, was sie bewirken sollen und was wir dazu gemessen haben.
 
-| Wert | Start |
+Zielgefühl: erster Kauf nach etwa 2 Minuten, erste Maschine nach etwa 5, erster Lehmling nach etwa 15. Der Alpha-Turm soll in rund 2 Stunden fertig sein.
+
+Die ersten Schätzungen waren viel zu zäh (erster Lehmling nach 55 Minuten). Mit den aktuellen Werten braucht ein simulierter Spieler:
+
+| Moment | Spielzeit |
 | --- | --- |
-| Schaufeln pro Form | 3 |
-| Ziegel pro Form | 2 |
-| Trockenzeit | 20 s, beim Anpusten dreimal so schnell |
-| Tragen | 2 Ziegel |
-| Formen am Anfang | 3 |
-| Schekel pro Block | 1 + Schichtnummer / 4, abgerundet (erste Schicht = 0) |
+| Erster Kauf | 0,7 min |
+| Erste Maschine (Fächer) | 5 min |
+| Ziegelkiste, Lehmtrichter | 9 min, 13 min |
+| Erster Lehmling | 15 min |
+| Turm fertig, mit 17 Lehmlingen | 115 min |
 
-| Kauf | Preis | Preis je weiterem | Wirkung |
-| --- | --- | --- | --- |
-| Weitere Form | 15 | +15 % | mehr Ziegel gleichzeitig |
-| Kraft | 25 | +60 % | +1 Ziegel tragen |
-| Tempo | 30 | +60 % | +8 % Laufgeschwindigkeit |
-| Größere Schale | 40 | einmalig | eine Schaufel füllt eine Form |
-| Palmwedel-Fächer | 80 | +25 % | Formen im Umkreis trocknen doppelt so schnell |
-| Ziegelkiste | 120 | +25 % | sammelt fertige Ziegel im Umkreis ein |
-| Lehmtrichter | 200 | +30 % | füllt Formen im Umkreis von selbst |
-| Lehmling | 250 | +20 % | trägt Ziegel aus der Kiste zum Turm und setzt sie |
-
-Zielgefühl: erster Kauf nach etwa 2 Minuten, erste Maschine nach etwa 5, erster Lehmling nach etwa 15. Der Alpha-Turm soll in 2 bis 3 Stunden fertig sein.
+Echte Menschen spielen anders. Diese Zahlen ersetzen das Ausprobieren nicht.
 
 ## Name
 
