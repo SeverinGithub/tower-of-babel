@@ -22,22 +22,37 @@ function body(color: number) {
   ]);
 }
 
+const LABEL_FONT = '48px "Lilita One", "Arial Rounded MT Bold", ui-rounded, "Trebuchet MS", system-ui, sans-serif';
+
 function label(name: string) {
   const cv = document.createElement('canvas');
   cv.width = 512; cv.height = 96;
   const ctx = cv.getContext('2d')!;
-  ctx.font = '700 52px ui-rounded, "Avenir Next", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const w = Math.min(500, ctx.measureText(name).width + 48);
-  ctx.fillStyle = 'rgba(58,36,23,.8)';
-  ctx.beginPath();
-  ctx.roundRect(256 - w / 2, 6, w, 84, 26);
-  ctx.fill();
-  ctx.fillStyle = '#f6e7c6';
-  ctx.fillText(name, 256, 50, 470);
+  const draw = () => {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.font = LABEL_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = Math.min(500, ctx.measureText(name).width + 48);
+    // Steinplatte wie im HUD: Kontur, Unterkante, Fläche
+    const slab = (y: number, h: number, inset: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(256 - w / 2 + inset, y, w - 2 * inset, h, 10);
+      ctx.fill();
+    };
+    slab(4, 90, 0, '#3b2515');
+    slab(8, 82, 4, '#9a7b5b');
+    slab(8, 72, 4, '#f0dcbb');
+    slab(12, 64, 8, '#dfc09a');
+    ctx.fillStyle = '#472a16';
+    ctx.fillText(name, 256, 45, 470);
+  };
+  draw();
   const map = new THREE.CanvasTexture(cv);
   map.colorSpace = THREE.SRGBColorSpace;
+  // Ein Canvas wartet nicht auf Schriften: neu zeichnen, sobald sie da ist
+  if (!document.fonts.check(LABEL_FONT)) void document.fonts.load(LABEL_FONT).then(() => { draw(); map.needsUpdate = true; }, () => {});
   // Gleich groß auf jede Entfernung, damit man sich am großen Turm findet
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, sizeAttenuation: false, fog: false }));
   s.scale.set(0.24, 0.045, 1);
