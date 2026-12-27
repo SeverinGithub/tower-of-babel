@@ -1,22 +1,17 @@
-import { CLAY, CRATE, FAN, HOPPER, MOLD } from '../data/balance';
+import { CLAY, CRATE, HOPPER, MOLD } from '../data/balance';
+import { CART } from '../data/buildings';
 import { updateBelt } from './belts';
 import { updateGolem } from './golems';
-import type { Fan, Game, Mold } from './state';
+import { clayRoom, drySpeed, isStation, staffPosts, updatePower, updateStation } from './stations';
+import type { Game, Mold, Station } from './state';
+import { addBricks, bestKind, removeBricks } from './stock';
+
+export { drySpeed };
 
 export const TICK = 1 / 30;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(a.x - b.x, a.z - b.z);
-
-/** Trockentempo einer Form: 1 = normal. */
-export function drySpeed(g: Game, m: Mold) {
-  let speed = 1;
-  for (const f of g.machines) {
-    if (f.kind === 'fan' && dist(f as Fan, m) <= FAN.radius) speed += FAN.bonus;
-  }
-  if (Object.values(g.players).some((p) => p.blowing === m.id)) speed *= MOLD.blowFactor;
-  return speed;
-}
 
 /** Ein fester Zeitschritt der ganzen Simulation. */
 export function step(g: Game, dt = TICK) {
@@ -39,25 +34,47 @@ export function step(g: Game, dt = TICK) {
   }
 
   const reserved = new Set<number>();
-  for (const m of g.machines) if (m.kind === 'golem' && m.target !== null) reserved.add(m.target);
+  for (const m of g.machines) {
+    if (m.kind === 'golem' && m.target !== null) reserved.add(m.target);
+    if (isStation(m)) for (const a of m.air) reserved.add(a.block);
+  }
+
+  // Was ein Spieler schiebt, bleibt vor ihm
+  for (const p of Object.values(g.players)) {
+    if (p.ride === null) continue;
+    const m = g.machines.find((o) => o.id === p.ride);
+    if (!m) { p.ride = null; continue; }
+    const away = m.kind === 'litter' ? 0 : CART.reach;
+    Object.assign(m, { x: p.x - Math.sin(p.yaw) * away, z: p.z - Math.cos(p.yaw) * away, rot: p.yaw });
+  }
+  if (Math.round(g.time / TICK) % 10 === 0) updatePower(g);
+  const posted = staffPosts(g, dt);
 
   for (const m of g.machines) {
     if (m.kind === 'hopper') {
       m.timer += dt;
       if (m.timer < HOPPER.interval) continue;
       m.timer = 0;
-      const mold = molds.find((o) => o.bricks === 0 && o.clay < CLAY.perMold && dist(m, o) <= HOPPER.radius);
+      const mold = g.machines.find((o): o is Mold | Station => dist(m, o) <= HOPPER.radius && o.kind !== 'clayPile' && clayRoom(o) > 0);
       if (mold) mold.clay++;
     } else if (m.kind === 'crate') {
       m.timer += dt;
       if (m.timer < CRATE.interval) continue;
       m.timer = 0;
-      const mold = molds.find((o) => o.bricks > 0 && dist(m, o) <= CRATE.radius);
-      if (mold && m.bricks < CRATE.capacity) { mold.bricks--; m.bricks++; }
+      if (m.bricks >= CRATE.capacity) continue;
+      for (const o of g.machines) {
+        const goods = o.kind === 'mold' ? o : o.kind === 'rack' || o.kind === 'press' ? o.out : null;
+        if (!goods || goods.bricks === 0 || dist(m, o) > CRATE.radius) continue;
+        removeBricks(goods, bestKind(goods));
+        addBricks(m, 0);
+        break;
+      }
     } else if (m.kind === 'belt') {
       updateBelt(g, m, dt);
     } else if (m.kind === 'golem') {
-      updateGolem(g, m, reserved, dt);
+      if (!posted.has(m)) updateGolem(g, m, reserved, dt);
+    } else if (isStation(m)) {
+      updateStation(g, m, dt, reserved);
     }
   }
 }

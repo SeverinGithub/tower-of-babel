@@ -1,4 +1,6 @@
 import type { ItemKind } from '../data/balance';
+import type { Category } from '../data/buildings';
+import type { MonumentKind } from '../sim/monuments';
 
 export const items: Record<ItemKind, { name: string; text: string }> = {
   mold: { name: 'Form', text: 'Mehr Ziegel gleichzeitig trocknen.' },
@@ -11,6 +13,117 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
   bench: { name: 'Hantelbank', text: 'Trainiere hier Kraft. Jede Stufe trägt einen Ziegel mehr.' },
   belt: { name: 'Förderband', text: 'Fährt Ziegel aus einer Kiste bis auf den Turm. Preis pro Meter.' },
   golem: { name: 'Lehmling', text: 'Trägt Ziegel aus der Kiste auf den Turm.' },
+  arms: { name: 'Lange Arme', text: 'Weiter greifen und setzen.' },
+  breath: { name: 'Kräftige Lunge', text: 'Pusten trocknet noch schneller.' },
+  gear: { name: 'Turnzeug', text: '25 % mehr XP beim Trainieren.' },
+  lore: { name: 'Trockenkunde', text: 'Alle Formen trocknen 15 % schneller.' },
+  spells: { name: 'Lehmzauber', text: 'Alle Lehmlinge arbeiten 15 % schneller.' },
+  rack: { name: 'Formenregal', text: 'Zwölf Ziegel in einer Füllung. Braucht zwölf Lehm.' },
+  sunstone: { name: 'Sonnenstele', text: 'Speichert Hitze: Formen in weitem Umkreis trocknen schneller.' },
+  clayPile: { name: 'Lehmhaufen', text: 'Lagert Lehm. Hier kannst du auch weit weg vom Fluss schöpfen.' },
+  oven: { name: 'Trockenofen', text: 'Formen dicht daneben trocknen viermal so schnell.' },
+  mudWheel: { name: 'Schöpfwerk', text: 'Holt Lehm aus dem Fluss und verteilt ihn. Mit Welle schneller.' },
+  press: { name: 'Ziegelpresse', text: 'Macht aus Lehm sofort Ziegel, ohne Form und ohne Trocknen.' },
+  bellows: { name: 'Blasebalg', text: 'Braucht eine Welle. Trocknet Formen und bringt den Schmelztiegel zum Glühen.' },
+  dredge: { name: 'Lehmbagger', text: 'Braucht eine Welle. Versorgt eine ganze Fabrik mit Lehm.' },
+  walkway: { name: 'Laufteppich', text: 'Wer darauf geht, ist fast doppelt so schnell.' },
+  cart: { name: 'Karren', text: 'Schiebe 30 Ziegel zusätzlich vor dir her.' },
+  loader: { name: 'Verlader', text: 'Bringt Ziegel vom Lager in Maschinen und Fertiges zurück.' },
+  workPost: { name: 'Arbeitsposten', text: 'Ein Lehmling übernimmt hier alle Handarbeit im Umkreis.' },
+  store: { name: 'Lagerhaus', text: 'Platz für 800 Ziegel. Sammelt fertige Ziegel im Umkreis ein.' },
+  quay: { name: 'Anleger', text: 'Hier macht ein Händler im Rundboot fest und bietet Tauschgeschäfte an.' },
+  arm: { name: 'Greifarm', text: 'Braucht eine Welle. Verlädt viel mehr und weiter als der Verlader.' },
+  merger: { name: 'Zusammenführung', text: 'Mehrere Bänder enden hier, eines führt weiter.' },
+  splitter: { name: 'Verteiler', text: 'Verteilt die Ziegel reihum auf alle Bänder, die hier beginnen.' },
+  sorter: { name: 'Sortierer', text: 'Das erste Band bekommt eine Ziegelart, alle anderen den Rest.' },
+  stacker: { name: 'Stapler', text: 'Sammelt 16 Ziegel und schickt sie als ganze Ladung weiter.' },
+  shaft: { name: 'Welle', text: 'Leitet Drehung weiter. Stell sie zwischen Rad und Maschine.' },
+  gearbox: { name: 'Getriebe', text: 'Wie eine Welle, aber mit fünf Anschlüssen.' },
+  crank: { name: 'Handkurbel', text: 'Kleiner Antrieb. Jemand muss kurbeln.' },
+  treadwheel: { name: 'Tretrad', text: 'Kräftiger Antrieb. Jemand muss darin laufen.' },
+  highShaft: { name: 'Hohe Welle', text: 'Überbrückt große Abstände.' },
+  cogs: { name: 'Zahnräder', text: 'Das Netz dreht schneller und wird dabei stärker belastet.' },
+  waterWheel: { name: 'Wasserrad', text: 'Dreht sich von allein im Fluss.' },
+  polishStone: { name: 'Schleifstein', text: 'Von Hand polieren: Ziegel zahlen das Doppelte.' },
+  polishWheel: { name: 'Schleifrad', text: 'Poliert von allein. Mit Welle schneller.' },
+  scribe: { name: 'Schreiberbank', text: 'Von Hand beschriften: noch einmal doppelt so viel wert.' },
+  glazeKiln: { name: 'Glasurofen', text: 'Brennt polierte Ziegel blau: fünffacher Wert.' },
+  sealPress: { name: 'Rollsiegel-Presse', text: 'Braucht eine Welle. Beschriftet Ziegel am laufenden Band.' },
+  coffer: { name: 'Goldtruhe', text: 'Platz für 500 weitere Goldsplitter.' },
+  sieve: { name: 'Goldsieb', text: 'Lehm hinein, von Hand rütteln, Goldsplitter heraus.' },
+  crucible: { name: 'Schmelztiegel', text: 'Vergoldet Ziegel: 30-facher Wert. Je besser der Ziegel und je heißer, desto weniger Gold.' },
+  cradle: { name: 'Goldwiege', text: 'Braucht eine Welle. Wäscht Gold ohne Handarbeit.' },
+  table: { name: 'Architektentisch', text: 'Zeigt, wie viele Punkte der Turm gerade wert ist.' },
+  ramp: { name: 'Steinrampe', text: 'Führt eine Blockhöhe hinauf.' },
+  chisel: { name: 'Steinmetzbank', text: 'Mit ihr tauschst du gesetzte Blöcke gegen bessere aus.' },
+  scaffold: { name: 'Gerüst', text: 'Eine Plattform, eine Blockhöhe über dem Boden.' },
+  wideScaffold: { name: 'Breites Gerüst', text: 'Doppelt so breite Plattform.' },
+  lift: { name: 'Lastenaufzug', text: 'Zieht Ziegel am Turm hoch und setzt sie. Reicht bis Schicht 26.' },
+  gate: { name: 'Ischtar-Tor', text: 'Fertig gebaut: Alles trocknet schneller.' },
+  procession: { name: 'Prozessionsstraße', text: 'Fertig gebaut: Alle laufen schneller.' },
+  gardens: { name: 'Hängende Gärten', text: 'Fertig gebaut: Veredeln und Gold laufen schneller.' },
+  lion: { name: 'Löwe von Babylon', text: 'Fertig gebaut: Jeder Block zahlt mehr.' },
+  ziggurat: { name: 'Zikkurat', text: 'Fertig gebaut: Alle tragen mehr Ziegel.' },
+  treadmill: { name: 'Laufband', text: 'Trainiere Tempo. Jede Stufe macht dich 3 % schneller.' },
+  royalMill: { name: 'Königliches Laufband', text: 'Wie das Laufband, mit 2,5-facher XP.' },
+  tea: { name: 'Teetablett', text: 'Ein Schluck Tee: eine Weile 10 % schneller.' },
+  awning: { name: 'Sonnensegel', text: 'Schatten für alle: Lehmlinge arbeiten 4 % schneller.' },
+  hearth: { name: 'Garküche', text: 'Ein Teller Linsen: vier Minuten lang drei Ziegel mehr tragen.' },
+  jar: { name: 'Wasserkrug', text: 'Kühles Wasser: eine Weile 15 % schneller.' },
+  wardrobe: { name: 'Kleidertruhe', text: 'Zieh dir ein anderes Gewand an.' },
+  lounger: { name: 'Schilfliege', text: 'Kurz ausruhen: vier Minuten lang 50 % mehr XP.' },
+  drum: { name: 'Trommel', text: 'Schwung für alle Lehmlinge, 25 Sekunden lang.' },
+  goat: { name: 'Ziege', text: 'Gute Laune: Lehmlinge arbeiten 8 % schneller.' },
+  gong: { name: 'Gong', text: 'Ruft alle zusammen und gibt kurz Schwung.' },
+  litter: { name: 'Sänfte', text: 'Reise standesgemäß und viel schneller.' },
+  horn: { name: 'Widderhorn', text: 'Lauter als jede Trommel: 50 Sekunden lang viel Schwung.' },
+  flinger: { name: 'Spielerschleuder', text: 'Schießt dich hinauf zur aktuellen Schicht.' },
+  catapult: { name: 'Katapult', text: 'Schießt vier Ziegel auf einmal. Muss nah am Turm stehen.' },
+  trebuchet: { name: 'Ziegel-Trebuchet', text: 'Schleudert zehn Ziegel im hohen Bogen auf den Turm.' },
+  ape: { name: 'Affe', text: 'Hilft bei aller Handarbeit im Umkreis, ohne Lehmling.' },
+  storks: { name: 'Storchennest', text: 'Störche tragen Ziegel in jede Höhe.' },
+  idol: { name: 'Goldene Statue', text: 'Zu Ehren der Fleißigsten: Jeder Block zahlt 10 % mehr.' },
+};
+
+export const categories: Record<Category | 'recent' | 'self', string> = {
+  recent: 'Zuletzt', clay: 'Lehm und Formen', haul: 'Transport', belts: 'Förderbänder', power: 'Antrieb', refine: 'Veredeln', gold: 'Gold',
+  tower: 'Turm', monuments: 'Monumente', rest: 'Ausruhen und Trainieren', fun: 'Spaß und Chaos', self: 'Du selbst',
+};
+
+const BASE = ['einfach', 'poliert', 'glasiert', 'golden'];
+/** Name einer Ziegelart. */
+export const brickName = (k: number) => BASE[k % 4] + (k >= 4 ? ' und beschriftet' : '');
+const wait = (s: number) => (s >= 60 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s)} s`);
+const percentOf = (v: number) => `+${Math.round(v * 100)} %`;
+
+/** Texte für alles, was man an den Gebäuden sieht und tut. */
+export const st = {
+  clayIn: 'Lehm einfüllen', clayOut: 'Lehm nehmen', bricksIn: 'Ziegel hineinlegen', bricksOut: 'Ziegel nehmen',
+  work: 'Rechtsklick halten: arbeiten', workVerb: { crank: 'Rechtsklick halten: kurbeln', treadwheel: 'Rechtsklick halten: laufen', crucible: 'Rechtsklick halten: anheizen', rack: 'Rechtsklick halten: trocken pusten' } as Partial<Record<string, string>>,
+  use: { sorter: 'Ziegelart ändern', cart: 'Karren schieben', litter: 'Einsteigen', drum: 'Trommeln', gong: 'Gong schlagen', horn: 'Ins Horn stoßen', tea: 'Tee trinken', jar: 'Wasser trinken', lounger: 'Ausruhen', wardrobe: 'Umziehen', hearth: 'Essen (8 Schekel)', flinger: 'Abheben', quay: 'Handel annehmen' } as Partial<Record<string, string>>,
+  store: 'E: Ziegel hineinlegen', dismount: 'E: abstellen', improve: (n: number, cost: string) => `U: Ausbau auf Stufe ${n} (${cost})`, level: (n: number) => `Stufe ${n}`,
+  swap: 'Block austauschen',
+  stock: (n: number, of: number) => `${n} von ${of} Ziegeln`, inOut: (a: number, b: number) => `${a} warten · ${b} fertig`,
+  clay: (n: number, of: number) => `Lehm: ${n} von ${of}`, drying: (p: number) => `Trocknet: ${p} %`,
+  gold: (n: string, of: string) => `Gold: ${n} von ${of}`, heat: (p: number) => `Hitze: ${p} %`, noGold: 'Zu wenig Gold',
+  still: 'Steht still: keine Drehung', needsHand: 'Hier muss jemand arbeiten', power: (load: number, cap: number, rpm: number) => `${rpm} Umdrehungen · Belastung ${load} von ${cap}`,
+  overload: 'überlastet', noSource: 'Kein Antrieb angeschlossen',
+  sorter: (k: number) => `Erstes Band: ${BASE[k]} · alle anderen: der Rest`,
+  post: (on: boolean) => (on ? 'Ein Lehmling arbeitet hier' : 'Wartet auf einen Lehmling'),
+  empty: 'Leer: Ziegel hineinlegen oder ein Lager daneben stellen', tooFar: 'Kommt nicht mehr bis zur aktuellen Schicht', takes: { polishStone: 'Nimmt einfache Ziegel', polishWheel: 'Nimmt einfache Ziegel', glazeKiln: 'Nimmt nur polierte Ziegel', scribe: 'Nimmt alles ohne Schrift', sealPress: 'Nimmt alles ohne Schrift', crucible: 'Nimmt alles außer Gold' } as Partial<Record<string, string>>,
+  wait: (s: number) => `Wieder bereit in ${wait(s)}`,
+  boat: (s: number) => `Das Rundboot kommt in ${wait(s)}`,
+  offer: (give: string, get: string, s: number) => `${give} gegen ${get} · legt ab in ${wait(s)}`,
+  goods: { shekel: (n: string) => `${n} Schekel`, gold: (n: string) => `${n} Goldsplitter`, pep: (n: string) => `${n} s Schwung für alle Lehmlinge`, polished: (n: string) => `${n} polierte Ziegel ins Lager`, glazed: (n: string) => `${n} glasierte Ziegel ins Lager` },
+  score: (total: string, hand: number, gold: number) => `Wertung: ${total} Punkte · ${hand} % von Hand · ${gold} % golden`,
+  monument: (n: number, of: number) => `${n} von ${of} Blöcken`, blessing: (kind: MonumentKind, v: number) => ({
+    gate: `Segen: ${percentOf(v)} Trocknen`, procession: `Segen: ${percentOf(v)} Lauftempo`, gardens: `Segen: ${percentOf(v)} Veredeln`,
+    lion: `Segen: ${percentOf(v)} Schekel pro Block`, ziggurat: `Segen: +${Math.floor(v)} Ziegel tragen`,
+  })[kind],
+  monumentDone: (name: string) => `${name} steht! Der Segen wirkt für alle.`,
+  locked: (n: string) => `ab ${n} Blöcken`, search: 'Suchen … [F]', nothing: 'Nichts gefunden.', noRecent: 'Hier erscheint, was du zuletzt gebaut hast.',
+  toast: { tea: 'Tee tut gut: 10 % schneller', jar: 'Erfrischt: 15 % schneller', hearth: 'Satt: drei Ziegel mehr tragen', lounger: 'Ausgeruht: 50 % mehr XP', drum: 'Die Trommel gibt den Takt vor!', gong: 'Der Gong ruft alle zusammen!', horn: 'Das Widderhorn dröhnt über die Ebene!', quay: 'Handel abgeschlossen' } as Partial<Record<string, string>>,
+  pace: { title: 'Lauftraining', level: (level: number, xp: number, of: number) => `Tempo ${level} · ${xp} / ${of} XP`, up: 'Schneller!', upText: (level: number) => `Stufe ${level} · du läufst jetzt ${level * 3} % schneller`, info: (level: number, of: number) => `Tempo ${level} von ${of}`, max: 'Schneller geht es nicht' },
 };
 
 export const t = {
@@ -84,12 +197,12 @@ export const t = {
     saveBroken: 'Der alte Spielstand ließ sich nicht laden. Er liegt als Kopie im Browser.',
   },
   finish: {
-    title: 'Der Turm steht.', time: 'Spielzeit', byHand: 'Von Hand gesetzt', byGolems: 'Von Lehmlingen gesetzt',
+    title: 'Der Turm steht.', time: 'Spielzeit', byHand: 'Von Hand gesetzt', byGolems: 'Von Lehmlingen gesetzt', byMachines: 'Von Maschinen gesetzt',
     earned: 'Schekel verdient', stars: 'Sternziegel', go: 'Oben umsehen',
   },
   keys: [
     ['WASD', 'laufen'], ['Shift', 'rennen'], ['Leertaste', 'springen, Hantel drücken'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
-    ['Rechtsklick', 'trocken pusten, von der Hantelbank aufstehen'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'], ['Esc', 'Pause'],
+    ['Rechtsklick', 'trocken pusten, an Maschinen arbeiten, vom Trainingsgerät aufstehen'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'], ['U', 'Maschine ausbauen'], ['E', 'Ziegel einlagern, Karren abstellen'], ['Esc', 'Pause'],
   ],
 };
 

@@ -1,6 +1,7 @@
 import { moveBelt } from '../sim/belts';
 import { execute, type Command } from '../sim/commands';
 import { deserialize } from '../sim/save';
+import { launch } from '../sim/use';
 import { newPlayer, type Game, type Golem, type Player } from '../sim/state';
 import { PROTOCOL, unpackMachine, type GuestMessage, type HostMessage, type Link, type Position, type StateMessage } from './protocol';
 
@@ -71,6 +72,8 @@ export class GuestSession {
       if (!execute(this.game, cmd)) return false;
       if (cmd.type === 'startTraining') this.liftSince = Date.now();
     }
+    // Fliegen rechnet jeder für sich, wie das Laufen
+    if (cmd.type === 'use' && this.game.machines.some((m) => m.id === cmd.machineId && m.kind === 'flinger')) launch(this.game, this.player);
     this.send({ t: 'cmd', pos: this.position(), cmd });
     return true;
   }
@@ -83,19 +86,19 @@ export class GuestSession {
 
   private apply(s: StateMessage) {
     const { game: g, player } = this;
-    Object.assign(g, { time: s.time, shekel: s.shekel, upgrades: s.upgrades, star: s.star, stats: s.stats, finishedAt: s.finishedAt });
+    Object.assign(g, { time: s.time, shekel: s.shekel, gold: s.gold, pep: s.pep, upgrades: s.upgrades, star: s.star, stats: s.stats, finishedAt: s.finishedAt });
     g.recent = new Array<number>(s.rate).fill(s.time);
 
     const online = new Set<string>();
-    for (const [id, name, [x, y, z, yaw, pitch], clay, bricks, training, lift] of s.players) {
+    for (const [id, name, [x, y, z, yaw, pitch], clay, bricks, training, lift, { pace, fine, ...rest }] of s.players) {
       online.add(id);
       this.names.set(id, name);
       const p = (g.players[id] ??= newPlayer(id));
-      Object.assign(p, { clay, bricks });
-      if (p !== player) Object.assign(p, { x, y, z, yaw, pitch, training, lift });
+      Object.assign(p, { clay, bricks, fine, ...rest });
+      if (p !== player) Object.assign(p, { x, y, z, yaw, pitch, training, pace, lift });
       // Der Host hat abgelehnt, etwa weil jemand schneller auf der Bank war
       else if (player.lift && !lift && Date.now() - this.liftSince > 1500) player.lift = null;
-      if (p === player && !player.lift) p.training = training;
+      if (p === player && !player.lift) Object.assign(p, { training, pace });
     }
     for (const id of Object.keys(g.players)) {
       if (online.has(id) || id === player.id) continue;
@@ -111,6 +114,8 @@ export class GuestSession {
         this.targets.set(m.id, { x: m.x, z: m.z });
         if (i >= 0) { m.x = g.machines[i].x; m.z = g.machines[i].z; }
       }
+      // Was ich selbst schiebe, bewegt sich ohne Umweg über den Host
+      if (i >= 0 && m.id === player.ride) Object.assign(m, { x: known.x, z: known.z, rot: known.rot });
       if (i >= 0) g.machines[i] = m; else g.machines.push(m);
     }
     if (s.gone.length) {
@@ -121,8 +126,9 @@ export class GuestSession {
       if (e.type === 'place') {
         // Steht der Block schon im übergebenen Stand, ist nichts mehr zu tun
         if (g.tower.placed[e.blockId]) continue;
-        g.tower.place(e.blockId);
+        g.tower.place(e.blockId, e.kind);
       }
+      if (e.type === 'swap') g.tower.swap(e.blockId, e.kind);
       // Eigene Züge sind hier schon gewertet
       if ((e.type === 'lift' || e.type === 'strengthUp') && e.by === player.id) continue;
       g.events.push(e);

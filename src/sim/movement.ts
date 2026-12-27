@@ -1,5 +1,8 @@
 import { FOOTPRINT, PLAYER, WORLD } from '../data/balance';
-import type { Game, Player } from './state';
+import { FLIGHT, LITTER, CART, REST, STATIONS, WALKWAY, isStationKind } from '../data/buildings';
+import { BLOCK_HEIGHT } from './blueprint';
+import { blessing } from './monuments';
+import type { Game, Machine, Player } from './state';
 
 export interface MoveInput { forward: number; right: number; run: boolean; jump: boolean }
 
@@ -13,14 +16,46 @@ function collides(g: Game, x: number, z: number, y: number) {
   return RING.some(([ox, oz]) => g.tower.blocked(x + ox, z + oz, from, to));
 }
 
+/** Höhe einer Rampe oder eines Gerüsts an dieser Stelle, sonst 0. */
+export function deckAt(m: Machine, x: number, z: number) {
+  if (m.kind !== 'ramp' && m.kind !== 'scaffold' && m.kind !== 'wideScaffold') return 0;
+  const dx = x - m.x, dz = z - m.z, sin = Math.sin(m.rot), cos = Math.cos(m.rot);
+  const side = dx * cos - dz * sin, along = dx * sin + dz * cos;
+  if (m.kind === 'ramp') return Math.abs(side) <= 0.9 && Math.abs(along) <= 2.1 ? ((along + 2.1) / 4.2) * BLOCK_HEIGHT : 0;
+  const w = m.kind === 'scaffold' ? 1.1 : 2.2;
+  return Math.abs(side) <= w && Math.abs(along) <= 1.1 ? BLOCK_HEIGHT : 0;
+}
+
+/** Lauftempo eines Spielers als Vielfaches des normalen. */
+export function paceOf(g: Game, p: Player) {
+  const ride = p.ride === null ? undefined : g.machines.find((m) => m.id === p.ride)?.kind;
+  const walkway = p.y < 0.5 && g.machines.some((m) => m.kind === 'walkway' && Math.hypot(m.x - p.x, m.z - p.z) < WALKWAY.half);
+  return (1 + PLAYER.speedPerLevel * g.upgrades.speed + PLAYER.pacePerLevel * p.pace.level
+    + (g.time < p.boost.tea ? REST.tea.speed : 0) + (g.time < p.boost.jar ? REST.jar.speed : 0))
+    * (1 + blessing(g, 'procession')) * (walkway ? WALKWAY.speed : 1) * (ride === 'litter' ? LITTER.speed : ride === 'cart' ? CART.speed : 1);
+}
+
+function flyPlayer(p: Player, dt: number) {
+  const f = p.fly!;
+  f.t = Math.min(1, f.t + dt / FLIGHT.player);
+  const [x, y, z] = f.from.map((v, i) => v + (f.to[i] - v) * f.t);
+  Object.assign(p, { x, y: y + Math.sin(f.t * Math.PI) * 24, z, vy: 0, grounded: false });
+  if (f.t === 1) { p.fly = null; p.y = f.to[1] + 0.05; }
+}
+
 function groundAt(g: Game, x: number, z: number, y: number) {
   let h = g.tower.ground(x, z, y, PLAYER.stepUp);
+  if (y < BLOCK_HEIGHT + 1) for (const m of g.machines) {
+    const top = deckAt(m, x, z);
+    if (top > h && top <= y + PLAYER.stepUp) h = top;
+  }
   for (const [ox, oz] of RING) h = Math.max(h, g.tower.ground(x + ox, z + oz, y, PLAYER.stepUp));
   return h;
 }
 
 export function movePlayer(g: Game, p: Player, input: MoveInput, dt: number) {
-  const speed = (input.run ? PLAYER.run : PLAYER.walk) * (1 + PLAYER.speedPerLevel * g.upgrades.speed);
+  if (p.fly) { flyPlayer(p, dt); return; }
+  const speed = (input.run ? PLAYER.run : PLAYER.walk) * paceOf(g, p);
   const len = Math.hypot(input.forward, input.right) || 1;
   const f = (input.forward / len) * speed * dt, r = (input.right / len) * speed * dt;
   const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
@@ -31,7 +66,7 @@ export function movePlayer(g: Game, p: Player, input: MoveInput, dt: number) {
   nz = Math.max(WORLD.minZ, Math.min(WORLD.waterZ + 0.8, nz));
   if (p.y < 1) {
     for (const m of g.machines) {
-      if (m.kind === 'golem' || m.kind === 'belt') continue;
+      if (m.kind === 'golem' || m.kind === 'belt' || m.id === p.ride || (isStationKind(m.kind) && STATIONS[m.kind].flat)) continue;
       const min = FOOTPRINT[m.kind] + PLAYER.radius;
       const dx = nx - m.x, dz = nz - m.z, d = Math.hypot(dx, dz);
       if (d < min && d > 1e-4) { nx = m.x + (dx / d) * min; nz = m.z + (dz / d) * min; }

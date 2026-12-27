@@ -75,6 +75,17 @@ export class Sound {
     if (quality === 'perfect') this.tone(f * 1.5, 0.26, 0.12, 'triangle', 0.07);
   }
 
+  /** Arbeiten an einer Maschine: schaben und klopfen. */
+  work() { this.hiss(1300, 1.4, 0.16, 0.28); this.tone(210, 0.07, 0.16, 'triangle', 0.05, 0.8); }
+  /** Wurf einer Maschine. */
+  whoosh(nearness: number) { this.hiss(420, 0.7, 0.45, 0.5 * nearness); this.tone(95, 0.2, 0.4 * nearness, 'sine', 0, 0.6); }
+  /** Trommel, Gong und Horn. */
+  call(kind: 'drum' | 'gong' | 'horn') {
+    if (kind === 'drum') [0, 0.22, 0.44, 0.55, 0.66].forEach((d) => this.tone(96, 0.24, 0.6, 'sine', d, 0.5));
+    if (kind === 'gong') [98, 147, 233, 311].forEach((f) => this.tone(f, 3, 0.16, 'sine', 0, 0.97));
+    if (kind === 'horn') [147, 220, 294].forEach((f, i) => this.tone(f, 1.8, 0.1, 'sawtooth', i * 0.12, 1.03));
+  }
+
   /** Klack. Wer zügig setzt, hört eine kleine Tonleiter. */
   place(nearness: number) {
     const now = performance.now();

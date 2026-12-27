@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Player } from '../sim/state';
+import { listKinds } from '../sim/stock';
+import { brickColor } from './brick-colors';
 import { merge, tint } from './world';
 
 /** Was der Spieler vor sich sieht: Hände, Lehmschale oder Ziegelstapel. */
@@ -9,6 +11,7 @@ export class Hands {
   private readonly clay: THREE.Mesh;
   private readonly stack = new THREE.Group();
   private readonly hands: THREE.Mesh[] = [];
+  private readonly bricks: THREE.BufferGeometry[];
   private kick = 0;
   private bob = 0;
   private shown = 0;
@@ -19,9 +22,9 @@ export class Hands {
     this.bowl.add(new THREE.Mesh(merge([tint(new THREE.LatheGeometry(profile, 20), 0xc07a48)]), mat));
     this.clay = new THREE.Mesh(tint(new THREE.SphereGeometry(0.21, 14, 6, 0, 6.3, 0, 1.4).scale(1, 0.5, 1), 0x6e3f26), mat);
     this.bowl.add(this.clay);
-    const brick = tint(new THREE.BoxGeometry(0.36, 0.2, 0.3), 0xcf9a66);
+    this.bricks = Array.from({ length: 8 }, (_, k) => tint(new THREE.BoxGeometry(0.36, 0.2, 0.3), brickColor(k, 1).getHex()));
     for (let i = 0; i < 24; i++) {
-      const b = new THREE.Mesh(brick, mat);
+      const b = new THREE.Mesh(this.bricks[0], mat);
       b.position.set(Math.sin(i * 2.3) * 0.012, i * 0.205, Math.cos(i * 1.7) * 0.01);
       b.rotation.y = Math.sin(i * 5.1) * 0.07;
       this.stack.add(b);
@@ -44,7 +47,8 @@ export class Hands {
     const carrying = p.bricks > 0;
     this.stack.visible = carrying;
     this.bowl.visible = !carrying;
-    this.stack.children.forEach((b, i) => { b.visible = i < p.bricks; });
+    const kinds = listKinds(p, 24);
+    this.stack.children.forEach((b, i) => { b.visible = i < kinds.length; (b as THREE.Mesh).geometry = this.bricks[kinds[i] ?? 0]; });
     this.clay.visible = clayFill > 0;
     this.clay.position.y = 0.06 + clayFill * 0.11;
     this.clay.scale.setScalar(0.7 + clayFill * 0.35);

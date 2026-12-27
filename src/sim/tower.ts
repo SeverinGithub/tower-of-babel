@@ -4,6 +4,9 @@ import { stairAt } from './stairs';
 /** Welche Blöcke stehen, dazu schnelle Höhen- und Kollisionsabfragen. */
 export class Tower {
   readonly placed: Uint8Array;
+  /** Ziegelart jedes gesetzten Blocks und wie oft es jede gibt. */
+  readonly kinds: Uint8Array;
+  readonly tally = new Array<number>(8).fill(0);
   count = 0;
   activeLayer = 0;
   activeCount = 0;
@@ -13,6 +16,7 @@ export class Tower {
 
   constructor(readonly blueprint: Blueprint) {
     this.placed = new Uint8Array(blueprint.blocks.length);
+    this.kinds = new Uint8Array(blueprint.blocks.length);
     const columns = blueprint.grid ** 2;
     this.columns = columns;
     this.tops = new Uint8Array(columns);
@@ -35,9 +39,11 @@ export class Tower {
   }
 
   /** Setzt den Block. Gibt true zurück, wenn damit die Schicht fertig ist. */
-  place(id: number): boolean {
+  place(id: number, kind = 0): boolean {
     const b = this.blueprint.blocks[id];
     this.placed[id] = 1;
+    this.kinds[id] = kind;
+    this.tally[kind]++;
     this.count++;
     this.activeCount++;
     this.tops[b.slot] = Math.max(this.tops[b.slot], b.layer + 1);
@@ -45,6 +51,19 @@ export class Tower {
     this.activeLayer++;
     this.activeCount = 0;
     return true;
+  }
+
+  /** Tauscht einen gesetzten Block gegen eine andere Ziegelart. */
+  swap(id: number, kind: number) {
+    this.tally[this.kinds[id]]--;
+    this.tally[kind]++;
+    this.kinds[id] = kind;
+  }
+
+  /** Gesetzter Block an diesem Punkt im Raum. */
+  blockAt(x: number, y: number, z: number): Block | null {
+    const col = this.column(x, z), layer = Math.floor(y / BLOCK_HEIGHT);
+    return col >= 0 && this.solid(col, layer) ? this.blueprint.blocks[this.lookup[layer * this.columns + col]] : null;
   }
 
   /** Nächster freier Platz der aktiven Schicht. */

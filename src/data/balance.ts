@@ -1,14 +1,24 @@
 // Alle Balancing-Zahlen. Preise in Schekel, Zeiten in Sekunden, Längen in Metern.
 
-export type MachineKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem' | 'bench' | 'belt';
-export type UpgradeKind = 'strength' | 'speed' | 'bowl';
+import { STATIONS, type StationKind } from './buildings';
+
+export type BasicKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem' | 'bench' | 'belt';
+export type MachineKind = BasicKind | StationKind;
+export type UpgradeKind = 'strength' | 'speed' | 'bowl' | 'arms' | 'breath' | 'gear' | 'lore' | 'spells';
+export const UPGRADES: UpgradeKind[] = ['strength', 'speed', 'bowl', 'arms', 'breath', 'gear', 'lore', 'spells'];
 export type ItemKind = MachineKind | UpgradeKind;
 
 export const PRICES: Record<ItemKind, { base: number; growth: number; max?: number }> = {
+  ...STATIONS,
   mold: { base: 15, growth: 1.15 },
   strength: { base: 25, growth: 1.5 },
   speed: { base: 30, growth: 1.6, max: 10 },
   bowl: { base: 40, growth: 1, max: 1 },
+  arms: { base: 60, growth: 4, max: 4 },
+  breath: { base: 50, growth: 6, max: 3 },
+  gear: { base: 80, growth: 4, max: 4 },
+  lore: { base: 200, growth: 3, max: 5 },
+  spells: { base: 600, growth: 3, max: 3 },
   fan: { base: 60, growth: 1.25 },
   crate: { base: 90, growth: 1.25 },
   hopper: { base: 130, growth: 1.3 },
@@ -20,6 +30,9 @@ export const PRICES: Record<ItemKind, { base: number; growth: number; max?: numb
 };
 
 export const REFUND = 0.5;
+
+/** Wirkung pro Stufe der Upgrades: Reichweite in Metern, sonst Anteile. */
+export const UPGRADE = { arms: 0.6, breath: 0.6, gear: 0.25, lore: 0.15, spells: 0.15 };
 
 export const CLAY = {
   perMold: 3,
@@ -36,6 +49,8 @@ export const PLAYER = {
   walk: 4.6,
   run: 7.4,
   speedPerLevel: 0.08,
+  /** Pro trainierter Stufe auf dem Laufband. */
+  pacePerLevel: 0.03,
   reach: 5.5,
   /** So weit nach oben oder unten lassen sich Blöcke setzen. */
   reachUp: 2.6,
@@ -92,6 +107,7 @@ export const blockValue = (layer: number) => 4 + Math.floor(layer / 5);
 
 /** Platzbedarf auf dem Boden als Kreisradius. */
 export const FOOTPRINT: Record<MachineKind, number> = {
+  ...(Object.fromEntries(Object.entries(STATIONS).map(([k, s]) => [k, s.r])) as Record<StationKind, number>),
   mold: 0.75, fan: 0.5, crate: 0.85, hopper: 0.95, golem: 0.4, bench: 1.15, belt: 0.35,
 };
 

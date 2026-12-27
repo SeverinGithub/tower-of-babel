@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { CLAY, CRATE, FAN, HOPPER, PLAYER, type ItemKind, type MachineKind } from './data/balance';
-import { t } from './i18n/de';
+import { CLAY, CRATE, FAN, HOPPER, PLAYER, UPGRADES, type ItemKind, type MachineKind, type UpgradeKind } from './data/balance';
+import { STATIONS, isStationKind } from './data/buildings';
+import { items, st, t } from './i18n/de';
 import { computeAim, onPlane, type Aim } from './input/aim';
 import { BeltTool } from './input/belt-tool';
 import { Controls } from './input/controls';
 import { sitOnBench } from './render/bench';
 import { Effects } from './render/effects';
+import { Flights } from './render/flights';
 import { Hands } from './render/hands';
+import { thumbnails } from './render/thumbnails';
 import { MachinesView } from './render/machines-view';
 import { Sound } from './render/sound';
 import { TowerView } from './render/tower-view';
@@ -18,7 +21,7 @@ import { cleanCode, connectTo, isCode, openRoom } from './net/peer';
 import { cleanName } from './net/protocol';
 import { backgroundTicker } from './net/ticker';
 import { BLOCK_HEIGHT, TOWER } from './sim/blueprint';
-import { canBuildAt, carryLimit, clayLimit, execute, placeBlock, price, type Command } from './sim/commands';
+import { canBuildAt, carryLimit, clayLimit, execute, placeBlock, price, unlocked, type Command } from './sim/commands';
 import { movePlayer } from './sim/movement';
 import { deserialize, serialize } from './sim/save';
 import { newGame, type Game, type Machine } from './sim/state';
@@ -78,10 +81,11 @@ const ui = new Ui({
     location.reload();
   },
   buy(kind: ItemKind) {
-    if (kind === 'strength' || kind === 'speed' || kind === 'bowl') {
-      run({ type: 'buyUpgrade', playerId: player.id, kind });
+    if ((UPGRADES as ItemKind[]).includes(kind)) {
+      run({ type: 'buyUpgrade', playerId: player.id, kind: kind as UpgradeKind });
     } else {
-      build = { kind, rot: 0 };
+      build = { kind: kind as MachineKind, rot: 0 };
+      ui.remember(kind);
       setMode('play');
     }
   },
@@ -157,10 +161,11 @@ const tower = new TowerView(game);
 const machines = new MachinesView();
 const players = new PlayersView();
 const effects = new Effects();
+const flights = new Flights();
 const hands = new Hands();
 const sound = new Sound();
 sound.volume = Number(localStorage.getItem(VOLUME_KEY) ?? 0.6);
-world.scene.add(tower.group, machines.group, players.group, effects.group, camera);
+world.scene.add(tower.group, machines.group, players.group, effects.group, flights.group, camera);
 camera.add(hands.group);
 
 const preview = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(
@@ -171,6 +176,8 @@ const range = new THREE.Mesh(
 range.position.y = 0.05;
 world.scene.add(preview, range);
 const RANGE: Partial<Record<MachineKind, number>> = { fan: FAN.radius, crate: CRATE.radius, hopper: HOPPER.radius };
+const rangeOf = (kind: MachineKind) => (isStationKind(kind) ? STATIONS[kind].range : RANGE[kind]);
+ui.icons = () => thumbnails((kind) => machines.geometry(kind));
 
 type Mode = 'menu' | 'pause' | 'play' | 'shop' | 'finish';
 let mode: Mode = 'menu';
@@ -222,13 +229,34 @@ function handleEvents() {
         const b = game.tower.blueprint.blocks[e.blockId], y = (b.layer + 1) * BLOCK_HEIGHT;
         const own = e.by === player.id;
         const dist = Math.hypot(b.x - player.x, y - player.y, b.z - player.z);
-        tower.addBlock(e.blockId, e.star);
+        tower.addBlock(e.blockId, e.star, e.kind);
         if (own || dist < 30) effects.burst(b.x, y - 0.5, b.z, own ? 9 : 4, 0xead2a2, 1.1, 0.12);
         if (own || dist < 14) ui.pop(`+${e.value}`, b.x, y + 0.2, b.z, e.star);
         if (own) { hands.bump(0.8); sound.place(1); } else if (dist < 25) sound.place(0.35 * (1 - dist / 25));
         if (e.star) { sound.star(); ui.toast(t.toast.starHit(e.value)); effects.burst(b.x, y, b.z, 40, 0xffc533, 1.8, 0.14); }
         break;
       }
+      case 'swap': {
+        const b = game.tower.blueprint.blocks[e.blockId];
+        tower.recolor(e.blockId, e.kind);
+        sound.place(e.by === player.id ? 1 : 0.2);
+        effects.burst(b.x, (b.layer + 1) * BLOCK_HEIGHT, b.z, 14, 0xffd873, 1.4, 0.12);
+        break;
+      }
+      case 'throw': {
+        flights.add(e.x, e.z, game.tower.blueprint.blocks[e.blockId], e.kind, e.style);
+        const dist = Math.hypot(e.x - player.x, e.z - player.z);
+        if (dist < 30 && e.style === 'arc') sound.whoosh(1 - dist / 30);
+        break;
+      }
+      case 'use': {
+        const text = st.toast[e.kind], loud = e.kind === 'drum' || e.kind === 'gong' || e.kind === 'horn';
+        if (loud) { sound.call(e.kind as 'drum' | 'gong' | 'horn'); effects.burst(e.x, 1.4, e.z, 16, 0xffd873, 2.2, 0.1, -0.5); }
+        else if (e.by === player.id) sound.take();
+        if (text && (loud || e.kind === 'quay' || e.by === player.id)) ui.toast(text);
+        break;
+      }
+      case 'monument': sound.finish(); ui.toast(st.monumentDone(items[e.kind].name)); save(); break;
       case 'layer':
         sound.layer();
         effects.layerWave((e.layer + 1) * BLOCK_HEIGHT);
@@ -244,7 +272,7 @@ function handleEvents() {
       case 'strengthUp': {
         if (e.by !== player.id) break;
         sound.layer();
-        training.levelUp(e.level, carryLimit(game, player));
+        training.levelUp(e.level, carryLimit(game, player), e.stat);
         const { x, y, z } = camera.position;
         for (const c of [0xffc533, 0x6fc8f0, 0xe0694f, 0x8fc15a]) effects.burst(x + dir.x * 2.2, y - 0.1, z + dir.z * 2.2, 14, c, 1.7, 0.03, 1);
         save();
@@ -264,7 +292,16 @@ function act(aim: Aim, dt: number) {
     const machineId = aim.machine.id;
     run(aim.machine.kind === 'belt' ? { type: 'cutBelt', playerId: player.id, machineId, at: aim.piece } : { type: 'remove', playerId: player.id, machineId });
   }
+  if (controls.hit('KeyU') && aim.machine && aim.improve) run({ type: 'improve', playerId: player.id, machineId: aim.machine.id });
+  if (controls.hit('KeyE')) {
+    const m = aim.machine;
+    if (m && player.bricks > 0 && (m.kind === 'crate' || m.kind === 'store')) run({ type: 'store', playerId: player.id, machineId: m.id });
+    else if (player.ride !== null) run({ type: 'use', playerId: player.id, machineId: player.ride });
+  }
   const clicked = controls.hit('Left');
+  // Umschalten, Trommeln und Einsteigen nur mit einem frischen Klick, nicht beim Halten
+  const once = aim.command?.type === 'use' && aim.action !== null && Object.values(st.use).some((v) => aim.action!.startsWith(v!));
+  if (once && !clicked) return;
   if (!aim.command || !(clicked || controls.mouse.left) || (cooldown > 0 && !clicked)) return;
   if (run(aim.command)) cooldown = aim.command.type === 'placeBlock' ? 0.13 : 0.32;
 }
@@ -291,19 +328,20 @@ function actBuild(b: NonNullable<typeof build>, eye: THREE.Vector3) {
   preview.position.set(at.x, 0.02, at.z);
   preview.rotation.y = b.rot;
   preview.material.color.set(ok ? 0x9be36a : 0xff5a45);
-  const r = RANGE[b.kind];
+  const r = rangeOf(b.kind);
   range.visible = !!r;
   if (r) { range.position.set(at.x, 0.05, at.z); range.scale.setScalar(r); }
   if (controls.hit('Right')) { build = null; return; }
   if (!controls.hit('Left')) return;
-  if (!ok || !run({ type: 'build', playerId: player.id, kind: b.kind, x: at.x, z: at.z, rot: b.rot })) { sound.deny(); return; }
+  if (!ok || !unlocked(game, b.kind) || !run({ type: 'build', playerId: player.id, kind: b.kind, x: at.x, z: at.z, rot: b.rot })) { sound.deny(); return; }
   // Solange das Geld reicht, gleich die nächste setzen
   const next = price(game, b.kind);
   if (next === null || game.shekel < next) build = null;
 }
 
 function debugKeys() {
-  if (controls.hit('KeyM')) game.shekel += 1000;
+  if (controls.hit('KeyM')) game.shekel += 10000;
+  if (controls.hit('KeyG')) game.gold += 100;
   if (controls.hit('KeyT')) speed = speed === 1 ? 10 : 1;
   if (controls.hit('KeyL') && !game.tower.finished) fillLayer();
 }
@@ -345,7 +383,7 @@ function tick(dt: number) {
     player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022 * lookSpeed));
     if (controls.hit('KeyQ')) { if (build) build = null; else setMode('shop'); }
     if (debug && !guest) debugKeys();
-  } else if (mode === 'shop' && (controls.hit('KeyQ') || controls.hit('Escape'))) setMode('play');
+  } else if (mode === 'shop' && ((controls.hit('KeyQ') && !ui.typing) || controls.hit('Escape'))) setMode('play');
   else if ((mode === 'menu' || mode === 'pause') && controls.hit('Escape')) ui.back();
   // Gemeinsam läuft die Zeit auch weiter, wenn einer das Menü offen hat
   const shared = guest !== null || (hostSession?.guestCount ?? 0) > 0;
@@ -388,11 +426,14 @@ function tick(dt: number) {
   } else {
     camera.position.set(player.x, player.y + EYE + eyeOffset, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
-    if (player.lift) seatAt = game.machines.find((m) => m.id === player.lift!.machineId) ?? seatAt;
-    seat = Math.max(0, Math.min(1, seat + (player.lift ? dt : -dt) / 0.35));
+    // Auf dem Laufband bleibt man stehen, nur auf der Bank legt man sich hin
+    const device = player.lift ? game.machines.find((m) => m.id === player.lift!.machineId) : undefined;
+    if (device?.kind === 'bench') seatAt = device;
+    seat = Math.max(0, Math.min(1, seat + (device?.kind === 'bench' ? dt : -dt) / 0.35));
+    if (device && device.kind !== 'bench') camera.position.y += Math.abs(Math.sin(clock * 9)) * 0.05;
     if (seatAt && seat > 0) sitOnBench(camera, seatAt, seat);
   }
-  hands.group.visible = mode !== 'finish' && mode !== 'menu' && !build && seat === 0;
+  hands.group.visible = player.ride === null && mode !== 'finish' && mode !== 'menu' && !build && seat === 0;
   camera.getWorldDirection(dir);
 
   if (mode === 'play') {
@@ -406,12 +447,13 @@ function tick(dt: number) {
   machines.belts.preview(laying ? beltTool.path : null, beltTool.ok);
   preview.visible = build !== null && !laying;
   range.visible = range.visible && preview.visible;
+  const worked = game.machines.find((o) => o.id === player.blowing);
   if (player.blowing !== null) {
     blowTimer -= dt;
     if (blowTimer <= 0) {
       blowTimer = 0.28;
-      sound.blow();
-      const m = game.machines.find((o) => o.id === player.blowing);
+      if (worked && worked.kind !== 'mold' && worked.kind !== 'rack') sound.work(); else sound.blow();
+      const m = worked;
       if (m) effects.burst(m.x, 0.45, m.z, 3, 0xffffff, 0.8, 0.09, -1);
     }
   }
@@ -425,12 +467,13 @@ function tick(dt: number) {
   machines.belts.update(game, camera.position, clock);
   players.update(game, player.id, (guest ?? hostSession)?.names ?? NO_NAMES, dt);
   effects.update(dt);
+  flights.update(dt);
   hands.update(player, dt, moving, player.clay / Math.max(CLAY.perMold, clayLimit(game)), player.blowing !== null);
   if (!document.hidden) renderer.render(world.scene, camera);
   if (!document.hidden) tower.afterRender();
 
   ui.update(game, player, aim, build?.kind ?? null, laying ? beltTool : null);
-  training.update(player);
+  training.update(game, player);
   ui.updatePops(dt, (x, y, z) => {
     tmp.set(x, y, z).project(camera);
     return tmp.z > 1 ? null : { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
@@ -441,14 +484,14 @@ function tick(dt: number) {
     frames.push(dt);
     if (frames.length > 60) frames.shift();
     const fps = frames.length / frames.reduce((a, b) => a + b, 0);
-    ui.setFps(`${fps.toFixed(0)} FPS · ${(performance.now() - start).toFixed(1)} ms · ${renderer.info.render.calls} Aufrufe\nM: Geld · T: Tempo ×${speed} · L: Schicht füllen`);
+    ui.setFps(`${fps.toFixed(0)} FPS · ${(performance.now() - start).toFixed(1)} ms · ${renderer.info.render.calls} Aufrufe\nM: Geld · T: Tempo ×${speed} · L: Schicht füllen · G: Gold`);
   }
 }
 let eyeOffset = 0;
 
 addEventListener('pagehide', () => { save(); stopHosting(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-if (debug) Object.assign(window, { babel: { game, player, controls, run, tick, fillLayer, setMode, renderer, reach: PLAYER.reach } });
+if (debug) Object.assign(window, { babel: { game, player, controls, run, tick, fillLayer, setMode, renderer, ui, camera, reach: PLAYER.reach } });
 if (guest) {
   // Die Maus darf erst nach einem Klick gefangen werden, deshalb zuerst das Menü
   setMode('pause');

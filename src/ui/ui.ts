@@ -1,11 +1,13 @@
 import './style.css';
 import { blockValue, type ItemKind, type MachineKind } from '../data/balance';
-import { items, num, t } from '../i18n/de';
+import { items, num, st, t } from '../i18n/de';
+import { goldLimit } from '../sim/stations';
 import { BLOCK_HEIGHT } from '../sim/blueprint';
-import { carryLimit, clayLimit, owned, price } from '../sim/commands';
+import { carryLimit, clayLimit, price } from '../sim/commands';
 import type { Game, Player } from '../sim/state';
 import type { Aim } from '../input/aim';
 import { cleanCode, isCode } from '../net/peer';
+import { ShopMenu } from './shop';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => {
   const e = document.createElement(tag);
@@ -18,8 +20,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') 
 const COINS = `<svg viewBox="0 0 34 34" aria-hidden="true" stroke="#3b2515" stroke-width="1.6">${[[17, 24], [15.5, 18], [18, 12]].map(([x, y]) =>
   `<path d="M${x - 12} ${y}v4a12 5 0 0 0 24 0v-4z" fill="#c08d35"/><ellipse cx="${x}" cy="${y}" rx="12" ry="5" fill="#f0c964"/>`).join('')}<ellipse cx="18" cy="12" rx="4.5" ry="1.8" fill="#c08d35"/></svg>`;
 
-const UPGRADES: ItemKind[] = ['strength', 'speed', 'bowl'];
-const MACHINES: ItemKind[] = ['mold', 'fan', 'crate', 'hopper', 'belt', 'golem'];
 
 export interface UiCallbacks {
   play(): void;
@@ -61,6 +61,7 @@ export class Ui {
     '<div class="panel"><b></b> <span></span><div class="bar"><i></i></div></div><small></small><div class="bar thin"><i></i></div>');
   private readonly money = el('div', 'panel money', `${COINS}<b></b>`);
   private readonly rate = el('div', 'panel rate');
+  private readonly gold = el('div', 'panel gold');
   private readonly carry = el('div', 'panel carry');
   private readonly cross = el('div', 'cross');
   private readonly prompt = el('div', 'prompt', '<div></div><small></small><div class="bar"><i></i></div>');
@@ -69,7 +70,10 @@ export class Ui {
   private readonly fps = el('div', 'panel fps');
   private readonly pops: { e: HTMLElement; x: number; y: number; z: number; t: number }[] = [];
   private overlay: HTMLElement | null = null;
-  private cards: { kind: ItemKind; e: HTMLButtonElement }[] = [];
+  private shop: ShopMenu | null = null;
+  private readonly recent: ItemKind[] = [];
+  /** Kleine Bilder der Gebäude, erst beim ersten Öffnen des Baumenüs gezeichnet. */
+  icons: () => Map<string, string> = () => new Map();
   private lastMoney = -1;
   /** Unterseite im Menü offen: zurück zur ersten Seite. */
   private backToMenu: (() => void) | null = null;
@@ -79,7 +83,7 @@ export class Ui {
   constructor(private readonly cb: UiCallbacks) {
     this.toasts.setAttribute('role', 'status');
     this.fps.hidden = true;
-    this.hud.append(this.top, this.money, this.rate, this.carry, this.cross, this.prompt, this.hint, this.fps,
+    this.hud.append(this.top, this.money, this.rate, this.gold, this.carry, this.cross, this.prompt, this.hint, this.fps,
       el('div', 'panel menukey', `<kbd>Q</kbd> ${t.shop}`));
     this.root.append(this.hud, this.toasts);
     for (let i = 0; i < 24; i++) {
@@ -112,6 +116,8 @@ export class Ui {
       this.set(this.money.querySelector('b')!, num(g.shekel));
     }
     this.set(this.rate, `${g.recent.length} ${t.perMinute}`);
+    this.gold.hidden = g.gold === 0 && !g.machines.some((m) => m.kind === 'sieve' || m.kind === 'cradle' || m.kind === 'coffer' || m.kind === 'crucible');
+    this.set(this.gold, st.gold(num(g.gold), num(goldLimit(g))));
     this.set(this.carry, p.bricks > 0 || p.clay === 0
       ? `${t.carrying}: ${p.bricks} / ${carryLimit(g, p)}` : `${t.clay}: ${p.clay} / ${clayLimit(g)}`);
 
@@ -125,7 +131,7 @@ export class Ui {
     const hint = this.currentHint(g, p);
     this.hint.hidden = !hint || buildMode !== null || p.lift !== null;
     if (hint) this.set(this.hint, hint);
-    if (this.cards.length) this.refreshShop(g);
+    this.shop?.refresh(g);
   }
 
   private currentHint(g: Game, p: Player) {
@@ -172,7 +178,7 @@ export class Ui {
   setFps(text: string) { this.fps.hidden = false; this.fps.textContent = text; }
   setHud(visible: boolean) { this.hud.hidden = !visible; }
 
-  close() { this.overlay?.remove(); this.overlay = null; this.cards = []; this.backToMenu = null; this.redrawCoop = null; }
+  close() { this.overlay?.remove(); this.overlay = null; this.shop = null; this.backToMenu = null; this.redrawCoop = null; }
 
   private open(sheet: HTMLElement) {
     this.close();
@@ -330,38 +336,28 @@ export class Ui {
   /** Esc auf einer Unterseite. */
   back() { this.backToMenu?.(); }
 
-  showShop(g: Game) {
-    const sheet = el('div', 'sheet shop', `<header><h1>${t.shop}</h1><small>${t.shopHint}</small></header>`);
-    this.open(sheet);
-    for (const [title, kinds] of [[t.machines, MACHINES], [t.upgrades, UPGRADES]] as const) {
-      const grid = el('div', 'cards');
-      for (const kind of kinds) {
-        const e = el('button', 'card', `<b>${items[kind].name}</b><span>${items[kind].text}</span><footer><strong>${COINS}<i></i></strong><small></small></footer>`);
-        e.onclick = () => this.cb.buy(kind);
-        this.cards.push({ kind, e });
-        grid.append(e);
-      }
-      sheet.append(el('h2', '', title), grid);
-    }
-    this.overlay!.onclick = (ev) => { if (ev.target === this.overlay) this.cb.closeShop(); };
-    this.refreshShop(g);
+  /** Tippt der Spieler gerade in der Suche? Dann schließt Q das Menü nicht. */
+  get typing() { return document.activeElement instanceof HTMLInputElement; }
+
+  /** Merkt sich, was zuletzt gebaut wurde, für die erste Seite des Baumenüs. */
+  remember(kind: ItemKind) {
+    const at = this.recent.indexOf(kind);
+    if (at >= 0) this.recent.splice(at, 1);
+    this.recent.unshift(kind);
+    this.recent.length = Math.min(this.recent.length, 6);
   }
 
-  private refreshShop(g: Game) {
-    for (const { kind, e } of this.cards) {
-      const cost = price(g, kind);
-      e.disabled = cost === null || g.shekel < cost;
-      this.set(e.querySelector('strong i')!, cost === null ? t.soldOut : num(cost));
-      e.querySelector('svg')!.toggleAttribute('hidden', cost === null);
-      const n = kind in g.upgrades ? owned(g, kind) : g.machines.filter((m) => m.kind === kind).length;
-      this.set(e.querySelector('small')!, n ? t.owned(n) : '');
-    }
+  showShop(g: Game) {
+    const shop = new ShopMenu(g, this.recent, this.icons(), COINS, (kind) => this.cb.buy(kind), () => this.cb.closeShop());
+    this.open(shop.sheet);
+    this.shop = shop;
+    this.overlay!.onclick = (ev) => { if (ev.target === this.overlay) this.cb.closeShop(); };
   }
 
   showFinish(g: Game, done: () => void) {
     const rows: [string, string][] = [
       [t.finish.time, duration(g.finishedAt!)],
-      [t.finish.byHand, num(g.stats.placedByHand)], [t.finish.byGolems, num(g.stats.placedByGolems)],
+      [t.finish.byHand, num(g.stats.placedByHand)], [t.finish.byGolems, num(g.stats.placedByGolems)], [t.finish.byMachines, num(g.stats.placedByMachines)],
       [t.finish.earned, num(g.stats.earned)], [t.finish.stars, num(g.stats.stars)],
     ];
     const sheet = el('div', 'sheet', `<h1>${t.finish.title}</h1><div class="stats">${rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('')}</div>`);

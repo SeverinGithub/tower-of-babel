@@ -2,7 +2,7 @@ import { execute } from '../sim/commands';
 import { serialize } from '../sim/save';
 import { newPlayer, type Game, type GameEvent } from '../sim/state';
 import {
-  cleanName, MAX_PLAYERS, packMachine, parseCommand, parsePosition, PROTOCOL,
+  cleanName, MAX_PLAYERS, packMachine, parseCommand, parsePosition, playerExtra, PROTOCOL,
   type HostMessage, type Link, type Position, type StateMessage,
 } from './protocol';
 
@@ -107,10 +107,10 @@ export class HostSession {
     const gone = [...sent.keys()].filter((id) => !alive.has(id));
     for (const id of gone) { sent.delete(id); this.sentPaths.delete(id); }
     const msg: StateMessage = {
-      t: 'state', time: g.time, shekel: g.shekel, upgrades: g.upgrades, star: g.star, stats: g.stats,
+      t: 'state', time: g.time, shekel: g.shekel, gold: g.gold, pep: g.pep, upgrades: g.upgrades, star: g.star, stats: g.stats,
       finishedAt: g.finishedAt, rate: g.recent.length, machines, gone, events: this.events,
       players: Object.values(g.players).map((p) =>
-        [p.id, this.names.get(p.id) ?? '', [p.x, p.y, p.z, p.yaw, p.pitch] as Position, p.clay, p.bricks, p.training, p.lift]),
+        [p.id, this.names.get(p.id) ?? '', [p.x, p.y, p.z, p.yaw, p.pitch] as Position, p.clay, p.bricks, p.training, p.lift, playerExtra(p)]),
     };
     this.events = [];
     for (const guest of this.guests.values()) guest.link.send(msg);

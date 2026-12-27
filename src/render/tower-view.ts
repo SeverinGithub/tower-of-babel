@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BLOCK_HEIGHT, BLOCK_SIZE, rampRadius, turnToAngle, type Block, type Blueprint } from '../sim/blueprint';
 import { STAIR_IN, STAIR_OUT, stairEnd, TREADS, treadHeight, treadStart } from '../sim/stairs';
 import type { Game } from '../sim/state';
+import { brickColor } from './brick-colors';
 
 const GAP = 0.03, BEVEL = 0.1, POP_TIME = 0.24;
 /** So tief reicht ein Tritt nach unten, damit er immer auf Blöcken oder Boden aufsitzt. */
@@ -54,6 +55,7 @@ export class TowerView {
   private readonly ghostMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false });
   private readonly fullMaterial = new THREE.MeshLambertMaterial({ color: 0x9adcff, transparent: true, opacity: 0.28 });
   private readonly ghostIndex = new Map<number, number>();
+  private readonly solidIndex = new Map<number, number>();
   private readonly pops: { block: Block; index: number; t: number }[] = [];
   private readonly cursor: THREE.Mesh;
   private readonly starBeam: THREE.Mesh;
@@ -81,7 +83,7 @@ export class TowerView {
     for (const b of blocks) {
       // Was schon steht, braucht kein Geisterbild
       this.full.setMatrixAt(this.full.count++, this.matrix(b, game.tower.placed[b.id] ? 0 : 1));
-      if (game.tower.placed[b.id]) this.append(b, false);
+      if (game.tower.placed[b.id]) this.append(b, false, false, game.tower.kinds[b.id]);
     }
 
     this.cursor = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -103,13 +105,15 @@ export class TowerView {
     return o.matrix;
   }
 
-  private append(b: Block, animate: boolean, star = false) {
+  private append(b: Block, animate: boolean, star = false, kind = 0) {
     const m = this.solid;
     const index = m.count++;
+    this.solidIndex.set(b.id, index);
     // Leicht verschiedene Farbtöne, nach oben hin etwas heller
     const h = Math.abs(Math.sin(b.id * 127.1) * 43758.5) % 1;
     const c = star
       ? new THREE.Color(0xffc22e)
+      : kind > 0 ? brickColor(kind).clone().multiplyScalar(0.92 + h * 0.12)
       : new THREE.Color().setHSL(0.068 + h * 0.022, 0.56 + h * 0.12, 0.47 + ((h * 7) % 1) * 0.1 + (b.layer / this.bp.layers) * 0.05);
     m.setColorAt(index, c);
     m.setMatrixAt(index, this.matrix(b, animate ? 0.5 : 1));
@@ -124,8 +128,17 @@ export class TowerView {
     m.instanceMatrix.needsUpdate = true;
   }
 
-  addBlock(id: number, star: boolean) {
-    this.append(this.bp.blocks[id], true, star);
+  /** Ein Block wurde gegen eine andere Ziegelart getauscht. */
+  recolor(id: number, kind: number) {
+    const index = this.solidIndex.get(id);
+    if (index === undefined) return;
+    this.solid.setColorAt(index, brickColor(kind));
+    this.solid.instanceColor!.addUpdateRange(index * 3, 3);
+    this.solid.instanceColor!.needsUpdate = true;
+  }
+
+  addBlock(id: number, star: boolean, kind = 0) {
+    this.append(this.bp.blocks[id], true, star, kind);
     this.full.setMatrixAt(id, this.matrix(this.bp.blocks[id], 0));
     // Meist unsichtbar: ohne Teilbereiche, sonst ginge die Änderung bis zum nächsten Anzeigen verloren
     this.full.instanceMatrix.needsUpdate = true;

@@ -13,14 +13,16 @@ npm install
 npm run dev
 ```
 
-Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse gibt es Tasten für Geld (M), zehnfaches Tempo (T) und „Schicht füllen“ (L).
+Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse gibt es Tasten für Geld (M), zehnfaches Tempo (T), „Schicht füllen“ (L) und Gold (G).
 
 | Taste | Wirkung |
 | --- | --- |
 | WASD, Shift, Leertaste | laufen, rennen, springen (reicht auf einen Block) |
 | Linksklick (auch halten) | Lehm schöpfen, Form füllen, Ziegel nehmen und setzen |
-| Rechtsklick halten | Form trocken pusten |
-| Q | Baumenü |
+| Rechtsklick halten | Form trocken pusten, an einer Maschine arbeiten |
+| Q | Baumenü, darin F für die Suche |
+| E | Ziegel ins Lager legen, Karren oder Sänfte abstellen |
+| U | angesehene Maschine ausbauen |
 | R, Rechtsklick | beim Bauen: drehen, abbrechen |
 | Linksklick, Leertaste, Rechtsklick | Hantelbank: hinsetzen, Hantel drücken, aufstehen |
 | X | angesehene Maschine abreißen, halber Preis zurück |
@@ -58,6 +60,7 @@ Claude trägt dich beim Issue ein, arbeitet auf einem eigenen Branch und öffnet
 | [docs/GAME-DESIGN.md](docs/GAME-DESIGN.md) | Das Spiel: Vorbild, Mechaniken, eigene Ideen, Zahlen |
 | [CLAUDE.md](CLAUDE.md) | Regeln für Code und Zusammenarbeit, liest Claude automatisch |
 | [prompts/](prompts) | Fertige Prompts zum Starten |
-| [src/data/balance.ts](src/data/balance.ts) | Alle Preise, Zeiten und Werte |
+| [src/data/balance.ts](src/data/balance.ts) | Preise, Zeiten und Werte der Grundlagen |
+| [src/data/buildings.ts](src/data/buildings.ts) | Alle weiteren Gebäude: Preise, Zeiten, Freischaltung |
 | [src/sim/blueprint.ts](src/sim/blueprint.ts) | Durchgerechnete Turmform |
 | [src/sim/stairs.ts](src/sim/stairs.ts) | Wendeltreppe, die mit dem Turm mitwächst |
