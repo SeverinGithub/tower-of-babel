@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { BLOCK_HEIGHT, generateBlueprint, rampPoint, TOWER, towerDistance } from '../src/sim/blueprint';
 import { carryLimit, execute, placeBlock, price } from '../src/sim/commands';
 import { deserialize, serialize } from '../src/sim/save';
+import { computeAim } from '../src/input/aim';
 import { newGame, newMachine, newPlayer, type Belt, type Crate, type Game, type Golem, type Mold } from '../src/sim/state';
 import { beltEnd, beltLength, beltStart, drawBelt, jamStart, updateBelt } from '../src/sim/belts';
 import { step, TICK } from '../src/sim/step';
 import { movePlayer } from '../src/sim/movement';
 import { stairGoal, stairStart } from '../src/sim/stairs';
-import { BELT, PLAYER, TRAINING, type MachineKind } from '../src/data/balance';
+import { BELT, BENCH_SPOT, FOOTPRINT, PLAYER, TRAINING, type MachineKind } from '../src/data/balance';
 import { updateLift, xpForNext } from '../src/sim/training';
 
 const run = (g: Game, seconds: number) => {
@@ -240,6 +241,18 @@ describe('Hantelbank', () => {
     expect(start()).toBe(false);
   });
 
+  it('steht von Anfang an fest da und ist nicht zu kaufen', () => {
+    const g = newGame(), p = g.players.p1, bench = g.machines.find((m) => m.kind === 'bench')!;
+    g.shekel = 10_000;
+    Object.assign(p, { x: BENCH_SPOT.x, z: BENCH_SPOT.z - 2 });
+    expect(price(g, 'bench')).toBe(null);
+    expect(execute(g, { type: 'build', playerId: 'p1', kind: 'bench', x: -12, z: 20, rot: 0 })).toBe(false);
+    expect(execute(g, { type: 'remove', playerId: 'p1', machineId: bench.id })).toBe(false);
+    const aim = computeAim(g, p, { x: p.x, y: 0.7, z: p.z }, { x: 0, y: 0, z: 1 });
+    expect([aim.machine, aim.info]).toEqual([bench, 'Kraft 0 von 10']);
+    expect(execute(g, aim.command!)).toBe(true);
+  });
+
   it('beendet das Training, wenn die Bank abgerissen wird, und hat nur Platz für einen', () => {
     const { g, p, machineId, start } = gym();
     g.players.p2 = { ...newPlayer('p2'), x: 6, z: 22 };
@@ -380,6 +393,24 @@ describe('Spielstand', () => {
     delete old.players.p1.lift;
     const { p1 } = deserialize(JSON.stringify(old)).players;
     expect([p1.training, p1.lift, p1.bricks]).toEqual([{ level: 0, xp: 0 }, null, 2]);
+  });
+
+  it('stellt in Version 5 die feste Hantelbank dazu, auch wenn ihr Platz verbaut ist', () => {
+    for (const blocked of [false, true]) {
+      const a = newGame();
+      a.machines = a.machines.filter((m) => m.kind !== 'bench');
+      a.machines.push(newMachine(a.nextId++, 'bench', 6, 20, 0, 75));
+      if (blocked) add(a, 'crate', BENCH_SPOT.x, BENCH_SPOT.z);
+      const g = deserialize(JSON.stringify({ ...JSON.parse(serialize(a)), version: 5 }));
+      const benches = g.machines.filter((m) => m.kind === 'bench'), fixed = benches[1];
+      expect(benches.map((m) => m.paid)).toEqual([75, 0]);
+      expect(fixed.x === BENCH_SPOT.x && fixed.z === BENCH_SPOT.z).toBe(!blocked);
+      for (const m of g.machines) {
+        if (m !== fixed) expect(Math.hypot(m.x - fixed.x, m.z - fixed.z)).toBeGreaterThanOrEqual(FOOTPRINT[m.kind] + FOOTPRINT.bench);
+      }
+      expect(new Set(g.machines.map((m) => m.id)).size).toBe(g.machines.length);
+      expect(deserialize(serialize(g)).machines.length).toBe(g.machines.length);
+    }
   });
 
   it('ist nach Speichern und Laden derselbe und läuft gleich weiter', () => {

@@ -13,7 +13,8 @@ export const PRICES: Record<ItemKind, { base: number; growth: number; max?: numb
   crate: { base: 90, growth: 1.25 },
   hopper: { base: 130, growth: 1.3 },
   golem: { base: 160, growth: 1.1 },
-  bench: { base: 75, growth: 1.15 },
+  /** Steht von Anfang an da und ist nicht zu kaufen. */
+  bench: { base: 0, growth: 1, max: 0 },
   /** Pro Meter. */
   belt: { base: 3, growth: 1 },
 };
@@ -66,6 +67,9 @@ export const BELT = {
   /** So viele Meter vor dem Ende zählen für Lehmlinge schon als „kommt gleich“. */
   lookAhead: 40,
 } as const;
+
+/** Fester Platz der Hantelbank neben den ersten Formen, vom Startpunkt aus im Blick. */
+export const BENCH_SPOT = { x: -5.8, z: 27.5, rot: Math.PI * 0.8 };
 
 /** Hantelbank. Längen auf der Leiste gehen von 0 bis 1, `perfect` und `good` sind der erlaubte Abstand zur Mitte. */
 export const TRAINING = {

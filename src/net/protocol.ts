@@ -4,7 +4,7 @@ import type { Command } from '../sim/commands';
 import type { Game, GameEvent, GolemPhase, Lift, Machine, Player, Stats } from '../sim/state';
 
 /** Erhöhen, sobald alte und neue Fassungen nicht mehr zusammen spielen können. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const MAX_PLAYERS = 8;
 
 /** Eine Verbindung zu genau einer Gegenstelle. Reihenfolge und Zustellung sind garantiert. */
@@ -76,7 +76,7 @@ export function unpackMachine(row: MachineRow): Machine {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const UPGRADES = ['strength', 'speed', 'bowl'], MACHINES = ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench'];
+const UPGRADES = ['strength', 'speed', 'bowl'], MACHINES = ['mold', 'fan', 'crate', 'hopper', 'golem'];
 
 export function cleanName(v: unknown) {
   const name = typeof v === 'string' ? [...v.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 16).join('') : '';

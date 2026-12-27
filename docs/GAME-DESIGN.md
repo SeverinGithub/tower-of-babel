@@ -109,7 +109,7 @@ Ein Band ist eine Linie, die man mit gehaltener Maustaste zieht, auch im Laufen.
 
 ### Hantelbank
 
-Eine Nadel läuft über eine Leiste. Ein Klick im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt.
+Eine Bank steht von Anfang an fest neben den ersten Formen. Sie kostet nichts, lässt sich nicht abreißen und ist nicht im Baumenü. Früher gekaufte Bänke bleiben stehen. Eine Nadel läuft über eine Leiste. Ein Klick im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt.
 
 ## Name
 

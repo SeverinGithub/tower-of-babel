@@ -1,7 +1,7 @@
 import { BELT, CLAY, CRATE, FOOTPRINT, PLAYER, PRICES, REFUND, TRAINING, WORLD } from '../data/balance';
 import { beltLength, bricksBetween, jamStart, nearestPiece } from '../sim/belts';
 import { BLOCK_HEIGHT, towerDistance } from '../sim/blueprint';
-import { carryLimit, clayLimit, type Command } from '../sim/commands';
+import { carryLimit, clayLimit, isFixed, type Command } from '../sim/commands';
 import type { Game, Machine, Player } from '../sim/state';
 import { t } from '../i18n/de';
 
@@ -98,6 +98,7 @@ export function computeAim(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
         aim.command = { type: 'startTraining', playerId, machineId: m.id };
       }
     }
+    if (isFixed(m)) return aim;
     const refund = t.info.remove(Math.floor(m.paid * REFUND));
     aim.info = aim.info ? `${aim.info} · ${refund}` : refund;
     return aim;

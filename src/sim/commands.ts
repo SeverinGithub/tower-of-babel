@@ -31,6 +31,9 @@ export function owned(g: Game, kind: ItemKind) {
   return g.machines.filter((m) => m.kind === kind && m.paid > 0).length;
 }
 
+/** Die Hantelbank vom Start gehört zum Platz. Früher gekaufte lassen sich weiter abreißen. */
+export const isFixed = (m: Machine) => m.kind === 'bench' && m.paid === 0;
+
 export function price(g: Game, kind: ItemKind): number | null {
   const p = PRICES[kind];
   const n = owned(g, kind);
@@ -217,7 +220,7 @@ export function execute(g: Game, c: Command): boolean {
       return true;
     }
     case 'remove': {
-      if (!machine || machine.kind === 'belt') return false;
+      if (!machine || machine.kind === 'belt' || isFixed(machine)) return false;
       for (const o of Object.values(g.players)) if (o.lift?.machineId === machine.id) o.lift = null;
       g.shekel += Math.floor(machine.paid * REFUND);
       g.machines = g.machines.filter((m) => m !== machine);

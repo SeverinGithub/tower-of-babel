@@ -14,7 +14,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') 
 };
 
 const UPGRADES: ItemKind[] = ['strength', 'speed', 'bowl'];
-const MACHINES: ItemKind[] = ['mold', 'fan', 'crate', 'hopper', 'belt', 'bench', 'golem'];
+const MACHINES: ItemKind[] = ['mold', 'fan', 'crate', 'hopper', 'belt', 'golem'];
 
 export interface UiCallbacks {
   play(): void;

@@ -1,6 +1,6 @@
 import { generateBlueprint, TOWER } from './blueprint';
 import { Tower } from './tower';
-import type { MachineKind, UpgradeKind } from '../data/balance';
+import { BENCH_SPOT, type MachineKind, type UpgradeKind } from '../data/balance';
 import type { LiftQuality } from './training';
 
 export interface Player {
@@ -130,6 +130,7 @@ export function newGame(seed = 1): Game {
   const g = emptyGame(seed);
   g.players.p1 = newPlayer('p1');
   for (const x of [-2.4, 0, 2.4]) g.machines.push(newMachine(g.nextId++, 'mold', x, 24.5, 0, 0));
+  g.machines.push(newMachine(g.nextId++, 'bench', BENCH_SPOT.x, BENCH_SPOT.z, BENCH_SPOT.rot, 0));
   return g;
 }
 
