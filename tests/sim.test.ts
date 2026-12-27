@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BLOCK_HEIGHT, generateBlueprint, rampPoint, TOWER } from '../src/sim/blueprint';
-import { execute, placeBlock, price } from '../src/sim/commands';
+import { carryLimit, execute, placeBlock, price } from '../src/sim/commands';
 import { deserialize, serialize } from '../src/sim/save';
-import { newGame, newMachine, type Game, type Mold } from '../src/sim/state';
+import { newGame, newMachine, newPlayer, type Game, type Mold } from '../src/sim/state';
 import { step, TICK } from '../src/sim/step';
 import { movePlayer } from '../src/sim/movement';
 import { stairGoal, stairStart } from '../src/sim/stairs';
-import { PLAYER, type MachineKind } from '../src/data/balance';
+import { PLAYER, TRAINING, type MachineKind } from '../src/data/balance';
+import { updateLift, xpForNext } from '../src/sim/training';
 
 const run = (g: Game, seconds: number) => {
   for (let i = 0; i < seconds / TICK; i++) { step(g); g.events.length = 0; }
@@ -182,7 +183,85 @@ describe('Automatisierung', () => {
   }, 60_000); // simuliert mehrere Stunden, auf langsamen Rechnern dauert das
 });
 
+describe('Hantelbank', () => {
+  const gym = () => {
+    const g = newGame();
+    const p = g.players.p1;
+    add(g, 'bench', 6, 20);
+    const machineId = g.machines.at(-1)!.id;
+    Object.assign(p, { x: 6, z: 22 });
+    return { g, p, machineId, start: () => execute(g, { type: 'startTraining', playerId: 'p1', machineId }) };
+  };
+  /** Ein Zug mit der Nadel im Abstand `off` zur Mitte, danach die Pause abwarten. */
+  const pull = (g: Game, off: number) => {
+    const p = g.players.p1;
+    p.lift!.pos = p.lift!.target + off;
+    const ok = execute(g, { type: 'lift', playerId: 'p1' });
+    if (p.lift) updateLift(g, p, 1);
+    return ok;
+  };
+
+  it('gibt mit wachsender Combo mehr XP und setzt sie bei einem Fehler zurück', () => {
+    const { g, p, start } = gym();
+    expect(start()).toBe(true);
+    pull(g, 0); pull(g, 0); pull(g, 0.07);
+    expect(p.lift!.combo).toBe(3);
+    expect(p.training.xp).toBe(13 + 14 + 8);
+    pull(g, 0.2);
+    expect([p.lift!.combo, p.training.xp]).toEqual([0, 35]);
+  });
+
+  it('lässt während einer Wiederholung keinen zweiten Zug zu', () => {
+    const { g, p, start } = gym();
+    start();
+    p.lift!.pos = p.lift!.target;
+    expect(execute(g, { type: 'lift', playerId: 'p1' })).toBe(true);
+    expect(execute(g, { type: 'lift', playerId: 'p1' })).toBe(false);
+  });
+
+  it('hält die Nadel auf der Leiste', () => {
+    const { g, p, start } = gym();
+    start();
+    for (let i = 0; i < 600; i++) {
+      updateLift(g, p, 0.1);
+      expect(p.lift!.pos).toBeGreaterThanOrEqual(0);
+      expect(p.lift!.pos).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('lässt pro Stufe einen Ziegel mehr tragen und hört bei der letzten auf', () => {
+    const { g, p, start } = gym();
+    start();
+    p.training.xp = xpForNext(0) - 1;
+    pull(g, 0);
+    expect([p.training.level, carryLimit(g, p)]).toEqual([1, 4]);
+    p.training = { level: TRAINING.maxLevel - 1, xp: xpForNext(TRAINING.maxLevel - 1) - 1 };
+    pull(g, 0);
+    expect([p.training.level, p.lift]).toEqual([TRAINING.maxLevel, null]);
+    expect(start()).toBe(false);
+  });
+
+  it('beendet das Training, wenn die Bank abgerissen wird, und hat nur Platz für einen', () => {
+    const { g, p, machineId, start } = gym();
+    g.players.p2 = { ...newPlayer('p2'), x: 6, z: 22 };
+    start();
+    expect(execute(g, { type: 'startTraining', playerId: 'p2', machineId })).toBe(false);
+    execute(g, { type: 'remove', playerId: 'p2', machineId });
+    expect(p.lift).toBe(null);
+  });
+});
+
 describe('Spielstand', () => {
+  it('ergänzt in Version 2 die trainierte Kraft', () => {
+    const old = JSON.parse(serialize(newGame()));
+    old.version = 2;
+    old.players.p1.bricks = 2;
+    delete old.players.p1.training;
+    delete old.players.p1.lift;
+    const { p1 } = deserialize(JSON.stringify(old)).players;
+    expect([p1.training, p1.lift, p1.bricks]).toEqual([{ level: 0, xp: 0 }, null, 2]);
+  });
+
   it('ist nach Speichern und Laden derselbe und läuft gleich weiter', () => {
     const a = factory(5);
     run(a, 240);

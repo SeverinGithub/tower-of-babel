@@ -1,9 +1,10 @@
 import {
-  blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, WORLD,
+  blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, WORLD,
   type ItemKind, type MachineKind, type UpgradeKind,
 } from '../data/balance';
 import { BLOCK_HEIGHT, towerDistance } from './blueprint';
 import { newMachine, random, type Game, type Player } from './state';
+import { lift, newLift } from './training';
 
 export type Command =
   | { type: 'scoop'; playerId: string }
@@ -13,9 +14,12 @@ export type Command =
   | { type: 'placeBlock'; playerId: string; blockId: number }
   | { type: 'buyUpgrade'; playerId: string; kind: UpgradeKind }
   | { type: 'build'; playerId: string; kind: MachineKind; x: number; z: number; rot: number }
+  | { type: 'startTraining'; playerId: string; machineId: number }
+  | { type: 'lift'; playerId: string }
+  | { type: 'stopTraining'; playerId: string }
   | { type: 'remove'; playerId: string; machineId: number };
 
-export const carryLimit = (g: Game) => PLAYER.carry + g.upgrades.strength;
+export const carryLimit = (g: Game, p: Player) => PLAYER.carry + g.upgrades.strength + p.training.level;
 export const clayLimit = (g: Game) => (g.upgrades.bowl ? CLAY.bigCapacity : CLAY.bowlCapacity);
 
 export function owned(g: Game, kind: ItemKind) {
@@ -109,7 +113,7 @@ export function execute(g: Game, c: Command): boolean {
     }
     case 'takeBricks': {
       if (machine?.kind !== 'mold' && machine?.kind !== 'crate') return false;
-      const amount = Math.min(machine.bricks, carryLimit(g) - p.bricks);
+      const amount = Math.min(machine.bricks, carryLimit(g, p) - p.bricks);
       if (amount <= 0) return false;
       p.clay = 0; // Lehm gibt es genug, die Hände müssen frei sein
       machine.bricks -= amount;
@@ -146,8 +150,22 @@ export function execute(g: Game, c: Command): boolean {
       g.events.push({ type: 'buy', x: c.x, z: c.z });
       return true;
     }
+    case 'startTraining': {
+      if (machine?.kind !== 'bench' || p.lift || p.training.level >= TRAINING.maxLevel) return false;
+      if (Object.values(g.players).some((o) => o.lift?.machineId === machine.id)) return false;
+      p.blowing = null;
+      p.lift = newLift(g, machine.id);
+      return true;
+    }
+    case 'lift': return lift(g, p);
+    case 'stopTraining': {
+      if (!p.lift) return false;
+      p.lift = null;
+      return true;
+    }
     case 'remove': {
       if (!machine) return false;
+      for (const o of Object.values(g.players)) if (o.lift?.machineId === machine.id) o.lift = null;
       g.shekel += Math.floor(machine.paid * REFUND);
       g.machines = g.machines.filter((m) => m !== machine);
       g.events.push({ type: 'remove', x: machine.x, z: machine.z });

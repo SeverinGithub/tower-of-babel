@@ -3,6 +3,7 @@ import { CLAY, CRATE, FAN, HOPPER, PLAYER, type ItemKind, type MachineKind } fro
 import { t } from './i18n/de';
 import { computeAim, onPlane, type Aim } from './input/aim';
 import { Controls } from './input/controls';
+import { sitOnBench } from './render/bench';
 import { Effects } from './render/effects';
 import { Hands } from './render/hands';
 import { MachinesView } from './render/machines-view';
@@ -10,11 +11,13 @@ import { Sound } from './render/sound';
 import { TowerView } from './render/tower-view';
 import { World } from './render/world';
 import { BLOCK_HEIGHT, TOWER } from './sim/blueprint';
-import { canBuildAt, clayLimit, execute, placeBlock, price, type Command } from './sim/commands';
+import { canBuildAt, carryLimit, clayLimit, execute, placeBlock, price, type Command } from './sim/commands';
 import { movePlayer } from './sim/movement';
 import { deserialize, serialize } from './sim/save';
-import { newGame, type Game } from './sim/state';
+import { newGame, type Game, type Machine } from './sim/state';
 import { step, TICK } from './sim/step';
+import { updateLift } from './sim/training';
+import { TrainingPanel } from './ui/training';
 import { Ui } from './ui/ui';
 
 const SAVE_KEY = 'babel-save', VOLUME_KEY = 'babel-volume';
@@ -37,6 +40,7 @@ const saved = load();
 const game = saved ?? newGame(Date.now() | 0);
 const player = game.players.p1;
 player.blowing = null;
+player.lift = null;
 let resetting = false;
 const save = () => { if (!resetting) localStorage.setItem(SAVE_KEY, serialize(game)); };
 
@@ -80,6 +84,10 @@ let build: { kind: MachineKind; rot: number } | null = null;
 let speed = 1;
 let cooldown = 0;
 let finishTime = 0;
+/** Bank, auf der die Kamera sitzt, und wie weit sie dort angekommen ist (0 bis 1). */
+let seatAt: Machine | null = null, seat = 0;
+/** Die Leertaste legt die Hantel ab und soll danach nicht auch noch springen. */
+let spaceUsed = false;
 
 const controls = new Controls(canvas);
 const run = (c: Command) => execute(game, c);
@@ -99,12 +107,14 @@ const ui = new Ui({
   },
 });
 
+const training = new TrainingPanel();
+
 function setMode(m: Mode) {
   mode = m;
   ui.close();
   ui.setHud(m !== 'finish' && m !== 'pause');
   if (m === 'play') controls.enable(); else controls.disable();
-  if (m !== 'play') player.blowing = null;
+  if (m !== 'play') { player.blowing = null; run({ type: 'stopTraining', playerId: player.id }); }
   if (m === 'pause') { build = null; ui.showPause(game.time === 0, game.time > 0, sound.volume); save(); }
   if (m === 'shop') { build = null; ui.showShop(game); }
   if (m === 'finish') { finishTime = 0; ui.showFinish(game, () => setMode('play')); }
@@ -140,6 +150,20 @@ function handleEvents() {
         save();
         break;
       case 'star': sound.star(); ui.toast(t.toast.star); break;
+      case 'lift':
+        if (e.by !== player.id) break;
+        sound.lift(e.quality, e.combo);
+        training.result(e.quality, e.xp);
+        break;
+      case 'strengthUp': {
+        if (e.by !== player.id) break;
+        sound.layer();
+        training.levelUp(e.level, carryLimit(game, player));
+        const { x, y, z } = camera.position;
+        for (const c of [0xffc533, 0x6fc8f0, 0xe0694f, 0x8fc15a]) effects.burst(x + dir.x * 2.2, y - 0.1, z + dir.z * 2.2, 14, c, 1.7, 0.03, 1);
+        save();
+        break;
+      }
       case 'finished': sound.finish(); save(); setMode('finish'); break;
     }
   }
@@ -154,6 +178,11 @@ function act(aim: Aim, dt: number) {
   const clicked = controls.hit('Left');
   if (!aim.command || !(clicked || controls.mouse.left) || (cooldown > 0 && !clicked)) return;
   if (run(aim.command)) cooldown = aim.command.type === 'placeBlock' ? 0.13 : 0.32;
+}
+
+function actTraining() {
+  if (controls.hit('Space')) { spaceUsed = true; run({ type: 'stopTraining', playerId: player.id }); return; }
+  if (controls.hit('Left')) run({ type: 'lift', playerId: player.id });
 }
 
 function actBuild(b: NonNullable<typeof build>, eye: THREE.Vector3) {
@@ -201,6 +230,7 @@ function tick(dt: number) {
   clock += dt;
   if (mode === 'play') {
     const look = controls.look();
+    if (player.lift) look.x = look.y = 0;
     player.yaw -= look.x * 0.0022;
     player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022));
     if (controls.hit('KeyQ')) { if (build) build = null; else setMode('shop'); }
@@ -210,17 +240,19 @@ function tick(dt: number) {
   const k = controls.keys;
   const axis = (a: string, b: string, c: string, d: string) =>
     Number(k.has(a) || k.has(b)) - Number(k.has(c) || k.has(d));
+  if (!k.has('Space')) spaceUsed = false;
   const input = {
     forward: axis('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown'), right: axis('KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft'),
-    run: k.has('ShiftLeft') || k.has('ShiftRight'), jump: k.has('Space'),
+    run: k.has('ShiftLeft') || k.has('ShiftRight'), jump: k.has('Space') && !spaceUsed,
   };
-  const moving = mode === 'play' && (input.forward !== 0 || input.right !== 0);
+  const moving = mode === 'play' && !player.lift && (input.forward !== 0 || input.right !== 0);
 
   let aim: Aim | null = null;
   const beforeY = player.y;
   if (mode !== 'pause') {
     for (acc += dt * speed; acc >= TICK; acc -= TICK) step(game);
-    movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
+    if (player.lift) updateLift(game, player, dt);
+    else movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
   }
   // Stufen weich nehmen statt springen
   eyeOffset += beforeY - player.y;
@@ -236,12 +268,16 @@ function tick(dt: number) {
   } else {
     camera.position.set(player.x, player.y + EYE + eyeOffset, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
+    if (player.lift) seatAt = game.machines.find((m) => m.id === player.lift!.machineId) ?? seatAt;
+    seat = Math.max(0, Math.min(1, seat + (player.lift ? dt : -dt) / 0.35));
+    if (seatAt && seat > 0) sitOnBench(camera, seatAt, seat);
   }
-  hands.group.visible = mode !== 'finish' && !build;
+  hands.group.visible = mode !== 'finish' && !build && seat === 0;
   camera.getWorldDirection(dir);
 
   if (mode === 'play') {
-    if (build) actBuild(build, camera.position);
+    if (player.lift) actTraining();
+    else if (build) actBuild(build, camera.position);
     else { aim = computeAim(game, player, camera.position, dir); act(aim, dt); }
   }
   preview.visible = build !== null;
@@ -267,6 +303,7 @@ function tick(dt: number) {
   tower.afterRender();
 
   ui.update(game, player, aim, build?.kind ?? null);
+  training.update(player);
   ui.updatePops(dt, (x, y, z) => {
     tmp.set(x, y, z).project(camera);
     return tmp.z > 1 ? null : { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };

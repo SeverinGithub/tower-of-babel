@@ -66,6 +66,15 @@ export class Sound {
   remove() { this.hiss(400, 1, 0.25, 0.6); }
   star() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.5, 0.12, 'sine', i * 0.09)); }
 
+  /** Hantelzug: Mit der Combo steigt der Ton. */
+  lift(quality: 'perfect' | 'good' | 'miss', combo: number) {
+    this.hiss(260, 0.8, 0.3, 0.3);
+    if (quality === 'miss') { this.tone(120, 0.25, 0.4, 'sine', 0, 0.6); return; }
+    const f = 330 * 2 ** (Math.min(12, combo) / 12);
+    this.tone(f, 0.18, 0.14, 'triangle');
+    if (quality === 'perfect') this.tone(f * 1.5, 0.26, 0.12, 'triangle', 0.07);
+  }
+
   /** Klack. Wer zügig setzt, hört eine kleine Tonleiter. */
   place(nearness: number) {
     const now = performance.now();

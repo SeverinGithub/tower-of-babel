@@ -1,4 +1,4 @@
-import { CLAY, CRATE, FOOTPRINT, PLAYER, REFUND, WORLD } from '../data/balance';
+import { CLAY, CRATE, FOOTPRINT, PLAYER, REFUND, TRAINING, WORLD } from '../data/balance';
 import { BLOCK_HEIGHT, towerDistance } from '../sim/blueprint';
 import { carryLimit, clayLimit, type Command } from '../sim/commands';
 import type { Game, Machine, Player } from '../sim/state';
@@ -26,7 +26,7 @@ export function onPlane(eye: Vec, dir: Vec, y: number, max: number) {
 function machineAt(g: Game, eye: Vec, dir: Vec): Machine | null {
   let best: Machine | null = null, bestT = PLAYER.reach;
   for (const m of g.machines) {
-    const y = m.kind === 'golem' ? g.tower.surface(m.x, m.z) + 0.6 : m.kind === 'hopper' ? 1.4 : m.kind === 'fan' ? 1.2 : 0.35;
+    const y = m.kind === 'golem' ? g.tower.surface(m.x, m.z) + 0.6 : m.kind === 'hopper' ? 1.4 : m.kind === 'fan' ? 1.2 : m.kind === 'bench' ? 0.7 : 0.35;
     const r = FOOTPRINT[m.kind] + (m.kind === 'golem' ? 0 : 0.15);
     const ox = m.x - eye.x, oy = y - eye.y, oz = m.z - eye.z;
     const along = ox * dir.x + oy * dir.y + oz * dir.z;
@@ -45,7 +45,7 @@ export function computeAim(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
   // Mit Ziegeln in der Hand stören vorbeilaufende Lehmlinge nicht beim Bauen
   if (m && !(m.kind === 'golem' && p.bricks > 0)) {
     aim.machine = m;
-    const full = p.bricks >= carryLimit(g);
+    const full = p.bricks >= carryLimit(g, p);
     if (m.kind === 'mold') {
       if (m.bricks > 0) {
         if (full) aim.info = t.info.full;
@@ -64,6 +64,15 @@ export function computeAim(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
       if (m.bricks > 0 && !full) { aim.action = t.actions.take; aim.command = { type: 'takeBricks', playerId, machineId: m.id }; }
     } else if (m.kind === 'fan') aim.info = t.info.fan;
     else if (m.kind === 'hopper') aim.info = t.info.hopper;
+    else if (m.kind === 'bench') {
+      const { level } = p.training;
+      if (level >= TRAINING.maxLevel) aim.info = t.training.max;
+      else {
+        aim.info = t.training.info(level, TRAINING.maxLevel);
+        aim.action = t.actions.train;
+        aim.command = { type: 'startTraining', playerId, machineId: m.id };
+      }
+    }
     const refund = t.info.remove(Math.floor(m.paid * REFUND));
     aim.info = aim.info ? `${aim.info} · ${refund}` : refund;
     return aim;
