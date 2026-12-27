@@ -2,7 +2,7 @@
 
 import { STATIONS, type StationKind } from './buildings';
 
-export type BasicKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem' | 'bench' | 'treadmill' | 'belt';
+export type BasicKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem' | 'bench' | 'treadmill' | 'belt' | 'stall';
 export type MachineKind = BasicKind | StationKind;
 export type UpgradeKind = 'strength' | 'speed' | 'bowl' | 'arms' | 'breath' | 'gear' | 'lore' | 'spells';
 export const UPGRADES: UpgradeKind[] = ['strength', 'speed', 'bowl', 'arms', 'breath', 'gear', 'lore', 'spells'];
@@ -23,10 +23,12 @@ export const PRICES: Record<ItemKind, { base: number; growth: number; max?: numb
   fan: { base: 60, growth: 1.25 },
   crate: { base: 90, growth: 1.25 },
   hopper: { base: 130, growth: 1.3 },
+  /** Nur im Schafti-Laden zu kaufen, siehe stall.ts. */
   golem: { base: 160, growth: 1.1 },
   /** Stehen von Anfang an da und sind nicht zu kaufen. */
   bench: { base: 0, growth: 1, max: 0 },
   treadmill: { base: 0, growth: 1, max: 0 },
+  stall: { base: 0, growth: 1, max: 0 },
   /** Pro Meter. */
   belt: { base: 3, growth: 1 },
 };
@@ -86,9 +88,9 @@ export const BELT = {
   /** Höchste Stufe von Zelle zu Zelle. */
   maxStep: 1.1,
   maxPieces: 400,
-  /** Länge am Ende, aus der Lehmlinge sich bedienen, und Umkreis für Spieler. */
+  /** Länge am Ende, aus der Schaftis sich bedienen, und Umkreis für Spieler. */
   pickup: 4, playerPickup: 3,
-  /** So viele Meter vor dem Ende zählen für Lehmlinge schon als „kommt gleich“. */
+  /** So viele Meter vor dem Ende zählen für Schaftis schon als „kommt gleich“. */
   lookAhead: 40,
 } as const;
 

@@ -2,11 +2,12 @@
 import { BELT, TREADMILL, UPGRADES, WORLD, type MachineKind, type UpgradeKind } from '../data/balance';
 import { STATION_KINDS } from '../data/buildings';
 import { STATS } from '../data/crew';
+import type { Sort } from '../data/stall';
 import type { Command } from '../sim/commands';
 import type { Game, GameEvent, GolemPhase, Lift, Machine, Player, Station, Stats } from '../sim/state';
 
 /** Erhöhen, sobald alte und neue Fassungen nicht mehr zusammen spielen können. */
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 export const MAX_PLAYERS = 8;
 
 /** Eine Verbindung zu genau einer Gegenstelle. Reihenfolge und Zustellung sind garantiert. */
@@ -58,7 +59,8 @@ export function packMachine(m: Machine): MachineRow {
   if (m.kind === 'crate') row.push(m.bricks, packList(m.fine));
   // Weg auf zwei Stellen genau. Den Weg lässt der Host weg, solange der Gast ihn schon hat.
   if (m.kind === 'belt') row.push(m.path.map(round).join(' '), m.items.map(round).join(' '), m.rev, m.pathRev, m.wares.join(''));
-  if (m.kind === 'golem') row.push(m.phase, m.bricks, round(m.timer), packList(m.fine), m.job ?? 0, STATS.map((s) => m.stats[s]).join(' '));
+  if (m.kind === 'golem') row.push(m.phase, m.bricks, round(m.timer), packList(m.fine), m.job ?? 0, STATS.map((s) => m.stats[s]).join(' '), m.sort, m.name);
+  if (m.kind === 'stall') row.push(round(m.next), JSON.stringify(m.offers));
   // Zeitzähler bleiben beim Host, sonst ginge jede laufende Maschine zehnmal pro Sekunde übers Netz
   if (isStation(m)) {
     row.push(m.bricks, packList(m.fine), m.out.bricks, packList(m.out.fine), m.clay, Math.round(m.heat),
@@ -80,10 +82,11 @@ export function unpackMachine(row: MachineRow): Machine {
     case 'crate': return { ...base, kind, bricks: a as number, ...fineOf(b), timer: 0 };
     case 'golem': {
       const [strength, speed, skill] = numbers(f);
-      return { ...base, kind, phase: a as GolemPhase, bricks: b as number, timer: c as number, ramp: 0, target: null, ...fineOf(d), job: (e as number) || null, stats: { strength, speed, skill } };
+      return { ...base, kind, phase: a as GolemPhase, bricks: b as number, timer: c as number, ramp: 0, target: null, ...fineOf(d), job: (e as number) || null, stats: { strength, speed, skill }, sort: h as Sort, name: i as string };
     }
     case 'belt': return { ...base, kind, path: numbers(a), items: numbers(b), rev: c as number, pathRev: d as number, wares: [...String(e ?? '')].map(Number) };
     case 'hopper': return { ...base, kind, timer: 0 };
+    case 'stall': return { ...base, kind, next: a as number, offers: JSON.parse(b as string) };
     case 'fan': case 'bench': case 'treadmill': return { ...base, kind };
     default: return {
       ...base, kind, bricks: a as number, ...fineOf(b), out: { bricks: c as number, ...fineOf(d) }, clay: e as number, heat: f as number,
@@ -96,7 +99,7 @@ export function unpackMachine(row: MachineRow): Machine {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const MACHINES: string[] = ['mold', 'fan', 'crate', 'hopper', 'golem', ...STATION_KINDS];
+const MACHINES: string[] = ['mold', 'fan', 'crate', 'hopper', ...STATION_KINDS];
 
 export function cleanName(v: unknown) {
   const name = typeof v === 'string' ? [...v.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 16).join('') : '';
@@ -124,6 +127,7 @@ export function parseCommand(v: unknown, playerId: string): Command | null {
     case 'stride': return finite(c.speed) ? { type: 'stride', playerId, speed: clamp(c.speed, 0, TREADMILL.maxSpeed) } : null;
     case 'fillMold': case 'takeBricks': case 'remove': case 'startTraining': case 'use': case 'store': case 'improve': case 'assign': case 'dismiss':
       return finite(c.machineId) ? { type: c.type, playerId, machineId: c.machineId } : null;
+    case 'hire': return finite(c.machineId) && finite(c.offerId) ? { type: 'hire', playerId, machineId: c.machineId, offerId: c.offerId } : null;
     case 'blow': return c.machineId === null || finite(c.machineId) ? { type: 'blow', playerId, machineId: c.machineId } : null;
     case 'placeBlock': return Number.isInteger(c.blockId) ? { type: 'placeBlock', playerId, blockId: c.blockId as number } : null;
     case 'swapBlock': return Number.isInteger(c.blockId) ? { type: 'swapBlock', playerId, blockId: c.blockId as number } : null;

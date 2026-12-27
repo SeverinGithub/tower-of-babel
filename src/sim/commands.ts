@@ -5,12 +5,13 @@ import {
 } from '../data/balance';
 import { hubSpot, joinBelts, removeCells } from './belt-edit';
 import { beltCost, beltEnd, beltLength, joinAt, nearestPiece, planBelt, takeFromBelt } from './belts';
-import { assign, crewOf, dismiss, rollStats } from './crew';
+import { assign, crewOf, dismiss } from './crew';
 import { covers, edgeDist, gapBetween, isMobile, sizeOf, snap } from './grid';
 import { BLOCK_HEIGHT, towerDistance } from './blueprint';
 import { newMachine, random, type Belt, type Game, type Machine, type Player, type Station } from './state';
 import { capacityOf, isStore } from './logistics';
 import { blessing, isMonument } from './monuments';
+import { hire } from './stall';
 import { addBricks, bestKind, kindValue, moveBricks, removeBricks } from './stock';
 import { lift, newLift } from './training';
 import { newRun, stride } from './treadmill';
@@ -27,8 +28,10 @@ export type Command =
   | { type: 'layBelt'; playerId: string; from: number | null; points: number[] }
   /** Ein Feld herausnehmen oder mit `at: null` das ganze Band. */
   | { type: 'removeBelt'; playerId: string; machineId: number; at: number | null }
-  /** Einen freien Schaffti an die Maschine holen und wieder wegschicken. */
+  /** Einen freien Schafti an die Maschine holen und wieder wegschicken. */
   | { type: 'assign' | 'dismiss'; playerId: string; machineId: number }
+  /** Einen Schafti im Laden kaufen. */
+  | { type: 'hire'; playerId: string; machineId: number; offerId: number }
   | { type: 'startTraining'; playerId: string; machineId: number }
   | { type: 'lift'; playerId: string; pos: number }
   | { type: 'stride'; playerId: string; speed: number }
@@ -59,8 +62,8 @@ export function owned(g: Game, kind: ItemKind) {
   return g.machines.filter((m) => m.kind === kind && m.paid > 0).length;
 }
 
-/** Hantelbank und Laufband vom Start gehören zum Platz. Früher gekaufte lassen sich weiter abreißen. */
-export const isFixed = (m: Machine) => (m.kind === 'bench' || m.kind === 'treadmill') && m.paid === 0;
+/** Schafti-Laden, Hantelbank und Laufband vom Start gehören zum Platz. Früher gekaufte lassen sich weiter abreißen. */
+export const isFixed = (m: Machine) => (m.kind === 'bench' || m.kind === 'treadmill' || m.kind === 'stall') && m.paid === 0;
 /** Ein angefangenes Monument reißt niemand aus Versehen ab. */
 export const isPermanent = (m: Machine) => isFixed(m) || (isMonument(m.kind) && (m as { bricks: number }).bricks > 0);
 
@@ -86,6 +89,7 @@ export const atClay = (z: number) => z >= WORLD.bankZ;
 
 /** Ist auf dem Raster Platz? `margin` verlangt so viele freie Zellen zu den Nachbarn. */
 export function canBuildAt(g: Game, kind: MachineKind, atX: number, atZ: number, turn = 0, margin = 0) {
+  if (kind === 'golem') return false; // gibt es nur im Laden
   if (kind === 'belt') return false; // hat mit layBelt einen eigenen Befehl
   const at = { kind, ...snap(kind, atX, atZ, turn) }, { x, z } = at, [w, d] = sizeOf(at);
   const { params } = g.tower.blueprint;
@@ -215,7 +219,6 @@ export function execute(g: Game, c: Command): boolean {
       if (!at.ok) return false;
       g.shekel -= cost;
       const built = newMachine(g.nextId++, c.kind, at.x, at.z, at.rot, cost);
-      if (built.kind === 'golem') built.stats = rollStats(g);
       if (at.swap) {
         const { refund, loose } = removeCells(g, at.swap.belt, at.swap.at, at.swap.at);
         g.shekel += refund;
@@ -267,6 +270,7 @@ export function execute(g: Game, c: Command): boolean {
     }
     case 'assign': return !!machine && assign(g, machine);
     case 'dismiss': return !!machine && dismiss(g, machine);
+    case 'hire': return machine?.kind === 'stall' && hire(g, p, machine, c.offerId);
     case 'startTraining': {
       if (!machine || (machine.kind !== 'bench' && machine.kind !== 'treadmill') || p.lift || p.run) return false;
       if (machine.kind === 'bench' ? p.training.level >= TRAINING.maxLevel : p.tempo.level >= TREADMILL.maxLevel) return false;

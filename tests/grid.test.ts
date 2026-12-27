@@ -122,7 +122,9 @@ describe('Spielstand Version 11', () => {
     // Was es seit Version 12 nicht mehr gibt, wird zum vollen Preis erstattet, seine Ziegel wandern ins Lager
     const kept = old.machines.filter((m) => m.kind in GRID), gone = old.machines.filter((m) => !(m.kind in GRID));
     expect(gone.length).toBeGreaterThan(5);
-    expect(g.machines.map((m) => [m.id, m.kind, m.paid])).toEqual(kept.map((m) => [m.id, m.kind, m.paid]));
+    // Der Schafti-Laden kam erst mit Version 13 dazu
+    expect(g.machines.filter((m) => m.kind === 'stall').length).toBe(1);
+    expect(g.machines.filter((m) => m.kind !== 'stall').map((m) => [m.id, m.kind, m.paid])).toEqual(kept.map((m) => [m.id, m.kind, m.paid]));
     expect([count(g.machines), g.shekel]).toEqual([count(old.machines), old.shekel + gone.reduce((n, m) => n + m.paid, 0)]);
     allFit(g);
     const belts = g.machines.filter((m): m is Belt => m.kind === 'belt');

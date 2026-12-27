@@ -139,7 +139,7 @@ export class GuestSession {
     }
   }
 
-  /** Einmal pro Bild: Lehmlinge weich nachziehen, eigene Position melden. */
+  /** Einmal pro Bild: Schaftis weich nachziehen, eigene Position melden. */
   update(dt: number) {
     const k = Math.min(1, dt * 11);
     for (const m of this.game.machines) {

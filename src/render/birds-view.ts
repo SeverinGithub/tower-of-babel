@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { comicMaterial } from './comic-material';
 import { halfSpan } from '../sim/grid';
 import type { Game } from '../sim/state';
 import { Flocks, type Bird, type Obstacle, type Threat } from './flock';
-import { box, merge, PALMS, tint } from './world';
+import { box, merge, tint } from './shapes';
+import { PALMS } from './world';
 
 const CREAM = 0xf7ecd8, WING = 0xe9d8ba, TIP = 0xa8937a, BLUE = 0x3b72bd, ORANGE = 0xe8862c, DARK = 0x2b2420;
 const FLOCKS = 3, PER_FLOCK = 6;
@@ -80,7 +82,7 @@ export class BirdsView {
   constructor() {
     const n = this.flocks.birds.length;
     // Flache Schattierung rechnet die Normalen im Bild aus, deshalb darf der linke Flügel gespiegelt sein
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+    const mat = comicMaterial({ flatShading: true, side: THREE.DoubleSide });
     const make = (geo: THREE.BufferGeometry, count: number, shadow = true) => {
       const mesh = new THREE.InstancedMesh(geo, mat, count);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

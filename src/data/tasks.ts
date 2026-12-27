@@ -16,5 +16,5 @@ export const TASKS: Record<MachineKind, Task> = {
   gate: 'bless', procession: 'bless', gardens: 'bless', lion: 'bless', ziggurat: 'bless',
   awning: 'boost', hearth: 'boost', jar: 'boost', drum: 'boost', goat: 'boost', horn: 'boost',
   bench: 'train', treadmill: 'train',
-  table: 'tool', chisel: 'tool', quay: 'tool',
+  stall: 'tool', table: 'tool', chisel: 'tool', quay: 'tool',
 };

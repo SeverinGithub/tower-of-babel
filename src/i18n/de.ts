@@ -1,6 +1,7 @@
 import { CLAY, TREADMILL, type ItemKind, type MachineKind } from '../data/balance';
 import type { Category } from '../data/buildings';
 import type { Stat, Stats3 } from '../data/crew';
+import type { Sort } from '../data/stall';
 import type { Task } from '../data/tasks';
 import type { MonumentKind } from '../sim/monuments';
 
@@ -18,12 +19,13 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
   bench: { name: 'Hantelbank', text: 'Trainiere hier Kraft. Jede Stufe trägt einen Ziegel mehr.' },
   treadmill: { name: 'Laufband', text: `Trainiere hier Tempo. Jede Stufe macht dich ${Math.round(TREADMILL.speedPerLevel * 100)} % schneller.` },
   belt: { name: 'Förderband', text: 'Fährt Ziegel vom orangen Ausgang zum blauen Eingang oder auf den Turm. Preis pro Meter.' },
-  golem: { name: 'Schaffti', text: 'Trägt Ziegel auf den Turm. Mit C holst du ihn an eine Maschine.' },
+  stall: { name: 'Schafti-Laden', text: 'Hier kaufst du Schaftis.' },
+  golem: { name: 'Schafti', text: 'Trägt Ziegel auf den Turm. Mit C holst du ihn an eine Maschine.' },
   arms: { name: 'Lange Arme', text: 'Weiter greifen und setzen.' },
   breath: { name: 'Kräftige Lunge', text: 'Pusten trocknet noch schneller.' },
   gear: { name: 'Turnzeug', text: '25 % mehr XP beim Trainieren.' },
   lore: { name: 'Trockenkunde', text: 'Alle Formen trocknen 15 % schneller.' },
-  spells: { name: 'Lehmzauber', text: 'Alle Schafftis laufen 15 % schneller.' },
+  spells: { name: 'Lehmzauber', text: 'Alle Schaftis laufen 15 % schneller.' },
   clayPile: { name: 'Lehmhaufen', text: 'Lagert Lehm. Hier kannst du auch weit weg vom Fluss schöpfen.' },
   oven: { name: 'Trockenofen', text: 'Formen dicht daneben trocknen viermal so schnell.' },
   mudWheel: { name: 'Schöpfwerk', text: 'Holt Lehm aus dem Fluss und verteilt ihn. Mit Welle schneller.' },
@@ -62,11 +64,11 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
   gardens: { name: 'Hängende Gärten', text: 'Fertig gebaut: Veredeln und Gold laufen schneller.' },
   lion: { name: 'Löwe von Babylon', text: 'Fertig gebaut: Jeder Block zahlt mehr.' },
   ziggurat: { name: 'Zikkurat', text: 'Fertig gebaut: Alle tragen mehr Ziegel.' },
-  awning: { name: 'Sonnensegel', text: 'Schatten für alle: Schafftis laufen 4 % schneller.' },
+  awning: { name: 'Sonnensegel', text: 'Schatten für alle: Schaftis laufen 4 % schneller.' },
   hearth: { name: 'Garküche', text: 'Ein Teller Linsen: vier Minuten lang drei Ziegel mehr tragen.' },
   jar: { name: 'Wasserkrug', text: 'Kühles Wasser: eine Weile 15 % schneller.' },
-  drum: { name: 'Trommel', text: 'Schwung für alle Schafftis, 25 Sekunden lang.' },
-  goat: { name: 'Ziege', text: 'Gute Laune: Schafftis laufen 8 % schneller.' },
+  drum: { name: 'Trommel', text: 'Schwung für alle Schaftis, 25 Sekunden lang.' },
+  goat: { name: 'Ziege', text: 'Gute Laune: Schaftis laufen 8 % schneller.' },
   horn: { name: 'Widderhorn', text: 'Lauter als jede Trommel: 50 Sekunden lang viel Schwung.' },
   flinger: { name: 'Spielerschleuder', text: 'Schießt dich hinauf zur aktuellen Schicht.' },
   catapult: { name: 'Katapult', text: 'Schießt vier Ziegel auf einmal. Muss nah am Turm stehen.' },
@@ -102,7 +104,7 @@ export const st = {
   wait: (s: number) => `Wieder bereit in ${wait(s)}`,
   boat: (s: number) => `Das Rundboot kommt in ${wait(s)}`,
   offer: (give: string, get: string, s: number) => `${give} gegen ${get} · legt ab in ${wait(s)}`,
-  goods: { shekel: (n: string) => `${n} Schekel`, gold: (n: string) => `${n} Goldsplitter`, pep: (n: string) => `${n} s Schwung für alle Schafftis`, polished: (n: string) => `${n} polierte Ziegel ins Lager`, glazed: (n: string) => `${n} glasierte Ziegel ins Lager` },
+  goods: { shekel: (n: string) => `${n} Schekel`, gold: (n: string) => `${n} Goldsplitter`, pep: (n: string) => `${n} s Schwung für alle Schaftis`, polished: (n: string) => `${n} polierte Ziegel ins Lager`, glazed: (n: string) => `${n} glasierte Ziegel ins Lager` },
   score: (total: string, hand: number, gold: number) => `Wertung: ${total} Punkte · ${hand} % von Hand · ${gold} % golden`,
   monument: (n: number, of: number) => `${n} von ${of} Blöcken`, blessing: (kind: MonumentKind, v: number) => ({
     gate: `Segen: ${percentOf(v)} Trocknen`, procession: `Segen: ${percentOf(v)} Lauftempo`, gardens: `Segen: ${percentOf(v)} Veredeln`,
@@ -129,14 +131,25 @@ export const flows: Partial<Record<ItemKind, string>> = {
 };
 
 const STAT: Record<Stat, string> = { strength: 'Kraft', speed: 'Tempo', skill: 'Geschick' };
-/** Texte rund um die Schafftis. */
+/** Texte rund um die Schaftis. */
 export const crew = {
   stats: (s: Stats3) => `Kraft ${s.strength} · Tempo ${s.speed} · Geschick ${s.skill}`,
   carries: 'Trägt Ziegel zum Turm', worksAt: (name: string) => `Arbeitet hier: ${name}`,
-  state: (n: number, of: number, stat: Stat, points: number[]) => `Schafftis: ${n} von ${of} · ${STAT[stat]} ${points.length ? points.join(' und ') : 'zählt'}`,
+  state: (n: number, of: number, stat: Stat, points: number[]) => `Schaftis: ${n} von ${of} · ${STAT[stat]} ${points.length ? points.join(' und ') : 'zählt'}`,
   gain: (v: number) => `+${Math.round(v * 100)} % Tempo`, hands: (v: number) => `${Math.round(v * 100)} % Handarbeit`,
-  call: 'C: Schaffti holen', send: 'V: wegschicken', none: 'Kein freier Schaffti da',
-  slots: (n: number, stat: Stat) => `${n === 1 ? '1 Schaffti' : `${n} Schafftis`} (${STAT[stat]})`,
+  call: 'C: Schafti holen', send: 'V: wegschicken', none: 'Kein freier Schafti da: neue gibt es im Laden am Fluss',
+  slots: (n: number, stat: Stat) => `${n === 1 ? '1 Schafti' : `${n} Schaftis`} (${STAT[stat]})`,
+};
+
+const SORT_NAME: Record<Sort, string> = { blue: 'Blauer', orange: 'Oranger', red: 'Roter', gold: 'Goldener' };
+/** Texte am Schafti-Laden. */
+export const stallText = {
+  sign: 'SCHAFTI-LADEN',
+  buy: (name: string, cost: number) => `${name} kaufen: ${num(cost)} Schekel`,
+  sort: (s: Sort) => `${SORT_NAME[s]} Schafti`, short: (n: number) => `Dir fehlen ${num(n)} Schekel`,
+  look: 'Schau einen Schafti an, um ihn zu kaufen', soldOut: 'Alle verkauft',
+  next: (s: number) => `Neue Schaftis in ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`,
+  hired: (name: string) => `${name} arbeitet jetzt für euch`,
 };
 
 /** Schilder an den Anschlüssen der Maschinen. */
@@ -156,7 +169,7 @@ export const ad = {
   speed: 'Tempo der Fabrik',
   tower: 'Turm', layer: '1 Schicht füllen', layers: '5 Schichten füllen', up: 'Nach oben', down: 'Zum Fluss',
   hands: 'Hände füllen', bricks: ['Einfach', 'Poliert', 'Glasiert', 'Golden'], carved: 'Golden, beschriftet',
-  factory: 'Fabrik', buildAll: 'Alle Gebäude aufstellen', golems: '10 Schafftis', supply: 'Alle Maschinen füllen', upgrades: 'Alle Upgrades',
+  factory: 'Fabrik', buildAll: 'Alle Gebäude aufstellen', golems: '10 Schaftis', supply: 'Alle Maschinen füllen', upgrades: 'Alle Upgrades',
   built: (n: number) => (n ? `${n} Gebäude aufgestellt` : 'Es steht schon alles'),
 };
 
@@ -241,12 +254,12 @@ export const t = {
     saveBroken: 'Der alte Spielstand ließ sich nicht laden. Er liegt als Kopie im Browser.',
   },
   finish: {
-    title: 'Der Turm steht.', time: 'Spielzeit', byHand: 'Von Hand gesetzt', byGolems: 'Von Schafftis gesetzt', byMachines: 'Von Maschinen gesetzt',
+    title: 'Der Turm steht.', time: 'Spielzeit', byHand: 'Von Hand gesetzt', byGolems: 'Von Schaftis gesetzt', byMachines: 'Von Maschinen gesetzt',
     earned: 'Schekel verdient', stars: 'Sternziegel', go: 'Oben umsehen',
   },
   keys: [
-    ['WASD', 'laufen, auf dem Laufband W tippen'], ['Shift', 'rennen'], ['Leertaste', 'springen, Hantel drücken, vom Laufband absteigen'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
-    ['Rechtsklick', 'trocken pusten, an Maschinen arbeiten, vom Trainingsgerät aufstehen'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine oder Bandfeld abreißen, gedrückt halten für mehrere Felder'], ['Umschalt+X', 'ganzes Band abreißen'], ['C / V', 'Schaffti an die Maschine holen / wegschicken'], ['U', 'Maschine ausbauen'], ['E', 'Ziegel einlagern, Karren abstellen'], ['Esc', 'Pause'],
+    ['WASD', 'laufen, auf dem Laufband W tippen'], ['Shift', 'rennen'], ['Leertaste', 'springen, Hantel drücken, vom Laufband absteigen'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen, Schaftis kaufen'],
+    ['Rechtsklick', 'trocken pusten, an Maschinen arbeiten, vom Trainingsgerät aufstehen'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine oder Bandfeld abreißen, gedrückt halten für mehrere Felder'], ['Umschalt+X', 'ganzes Band abreißen'], ['C / V', 'Schafti an die Maschine holen / wegschicken'], ['U', 'Maschine ausbauen'], ['E', 'Ziegel einlagern, Karren abstellen'], ['Esc', 'Pause'],
   ],
 };
 

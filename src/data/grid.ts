@@ -40,7 +40,7 @@ const monument = (w: number, d: number): Layout => {
 };
 
 export const GRID: Record<MachineKind, Layout> = {
-  mold: only(2, 1), fan: only(1, 1), hopper: only(2, 2), golem: only(1, 1), bench: only(3, 2), treadmill: only(2, 3), belt: only(1, 1),
+  mold: only(2, 1), fan: only(1, 1), hopper: only(2, 2), golem: only(1, 1), bench: only(3, 2), treadmill: only(2, 3), belt: only(1, 1), stall: only(5, 3),
   crate: storage(2, [0, 1]),
   // Lehm und Formen
   oven: only(2, 2), mudWheel: only(3, 2), bellows: only(1, 2), dredge: only(4, 3),

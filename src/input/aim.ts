@@ -9,6 +9,7 @@ import { isWorking } from '../sim/crew';
 import { reachOf } from '../sim/use';
 import { st, t } from '../i18n/de';
 import { crewLine, taskLine } from './aim-crew';
+import { aimStall } from './aim-stall';
 import { aimStation, swapTarget } from './aim-station';
 
 type Vec = { x: number; y: number; z: number };
@@ -65,7 +66,7 @@ function boxHit(eye: Vec, dir: Vec, m: Pose, h: number) {
   return enter <= leave ? enter : null;
 }
 /** Höhe der Maschinen, die nicht in STATIONS stehen. */
-const TALL: Partial<Record<Machine['kind'], number>> = { crate: 1.1, hopper: 3.1, fan: 2.3, bench: 1.5, treadmill: 1.5 };
+const TALL: Partial<Record<Machine['kind'], number>> = { crate: 1.1, hopper: 3.1, fan: 2.3, bench: 1.5, treadmill: 1.5, stall: 3 };
 
 function machineAt(g: Game, p: Player, eye: Vec, dir: Vec): { m: Machine; piece: number } | null {
   let best: { m: Machine; piece: number } | null = null, bestT = reachOf(g);
@@ -110,7 +111,7 @@ function machineAt(g: Game, p: Player, eye: Vec, dir: Vec): { m: Machine; piece:
   return best;
 }
 
-/** Was der Blick trifft, dazu bei jeder Maschine dieselben Zeilen über Aufgabe und Schafftis. */
+/** Was der Blick trifft, dazu bei jeder Maschine dieselben Zeilen über Aufgabe und Schaftis. */
 export function computeAim(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
   const aim = lookAt(g, p, eye, dir), m = aim.machine;
   if (m && aim.placeId === null && m.kind !== 'mold' && !isFixed(m)) aim.info = [taskLine(m), aim.info, crewLine(g, m)].filter(Boolean).join('\n');
@@ -123,7 +124,7 @@ function lookAt(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
   const playerId = p.id;
 
   const seen = machineAt(g, p, eye, dir), m = seen?.m;
-  // Mit Ziegeln in der Hand stören vorbeilaufende Lehmlinge nicht beim Bauen
+  // Mit Ziegeln in der Hand stören vorbeilaufende Schaftis nicht beim Bauen
   // und ein Band auch nicht, sobald die Hände voll sind. Abreißen geht trotzdem.
   const full = p.bricks >= carryLimit(g, p);
   if (m?.kind === 'belt') {
@@ -162,6 +163,7 @@ function lookAt(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
       if (p.bricks > 0) aim.info += ` · ${st.store}`;
     } else if (m.kind === 'fan') aim.info = t.info.fan;
     else if (m.kind === 'hopper') aim.info = t.info.hopper;
+    else if (m.kind === 'stall') aimStall(g, p, m, eye, dir, aim);
     else if (m.kind === 'bench') {
       const { level } = p.training;
       if (level >= TRAINING.maxLevel) aim.info = t.training.max;

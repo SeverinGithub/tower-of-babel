@@ -3,6 +3,8 @@ import { BLOCK_HEIGHT, BLOCK_SIZE, rampRadius, turnToAngle, type Block, type Blu
 import { STAIR_IN, STAIR_OUT, stairEnd, TREADS, treadHeight, treadStart } from '../sim/stairs';
 import type { Game } from '../sim/state';
 import { brickColor } from './brick-colors';
+import { comicMaterial } from './comic-material';
+import { tint } from './shapes';
 
 const GAP = 0.03, BEVEL = 0.1, POP_TIME = 0.24;
 /** So tief reicht ein Tritt nach unten, damit er immer auf Blöcken oder Boden aufsitzt. */
@@ -28,7 +30,14 @@ function cuboid(bevel = BEVEL) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   g.computeVertexNormals();
-  return g;
+  // Auf jeder Seite liegt einmal das ganze Ziegelbild
+  const n = g.attributes.normal, uv: number[] = [];
+  for (let i = 0; i < v.length / 3; i++) {
+    const [x, y, z] = v.slice(i * 3, i * 3 + 3), flat = Math.abs(n.getY(i)) > 0.95, side = Math.abs(n.getX(i)) > Math.abs(n.getZ(i));
+    uv.push((side && !flat ? z : x) / BLOCK_SIZE + 0.5, flat ? z / BLOCK_SIZE + 0.5 : y / BLOCK_HEIGHT + 0.5);
+  }
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return tint(g, 0xffffff, 'block');
 }
 
 /** Für die Blaupause: blaue Flächen mit hellen Kanten, wie eine Zeichnung. */
@@ -42,6 +51,14 @@ function outlined() {
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return g;
+}
+
+/** Ein Tritt der Treppe in Einheitsgröße. Er wird auf rund 2 m gestreckt, deshalb das gröbere Bild. */
+function tread() {
+  const g = new THREE.BoxGeometry(1, 1, 1), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.3, uv.getY(i) * (Math.floor(i / 4) === 2 || Math.floor(i / 4) === 3 ? 1.3 : 2.2));
+  g.userData.mapped = true;
+  return tint(g, 0xc9975c, 'stone');
 }
 
 const easeOutBack = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
@@ -74,11 +91,11 @@ export class TowerView {
       this.group.add(m);
       return m;
     };
-    this.solid = make(blocks.length, new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    this.solid = make(blocks.length, comicMaterial({ use: 'blocks' }));
     this.ghost = make(grid * grid, this.ghostMaterial, outlined());
     this.full = make(blocks.length, this.fullMaterial);
     this.full.visible = false;
-    this.stairs = make(1600, new THREE.MeshLambertMaterial({ color: 0xc9975c }), new THREE.BoxGeometry(1, 1, 1));
+    this.stairs = make(1600, comicMaterial(), tread());
     for (const m of [this.solid, this.stairs]) m.castShadow = m.receiveShadow = true;
     for (const b of blocks) {
       // Was schon steht, braucht kein Geisterbild

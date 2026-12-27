@@ -9,7 +9,7 @@ import type { Belt, Crate, Game, Golem, Station } from './state';
 import { golemSpeed } from './stations';
 import { bestKind, moveBricks, removeBricks } from './stock';
 
-/** Bewegt den Lehmling auf den Punkt zu. True, sobald er dort ist. */
+/** Bewegt den Schafti auf den Punkt zu. True, sobald er dort ist. */
 let pace: number = GOLEM.speed;
 function walk(m: Golem, x: number, z: number, dt: number, speed = pace) {
   const dx = x - m.x, dz = z - m.z;
@@ -74,7 +74,7 @@ function takeFrom(s: Source, m: Golem) {
 }
 
 /**
- * Bringt einen Schaffti an seine Maschine und lässt ihn dort arbeiten. false, solange er noch Ziegel verbaut
+ * Bringt einen Schafti an seine Maschine und lässt ihn dort arbeiten. false, solange er noch Ziegel verbaut
  * oder vom Turm herunterkommt, dann ist updateGolem dran.
  */
 export function workJob(g: Game, m: Golem, dt: number) {

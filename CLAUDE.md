@@ -22,7 +22,7 @@ Spieler und UI verändern die Simulation nur über Befehle wie `{ type: 'placeBl
 ## Leistung
 
 - Ziel sind 60 FPS auf einem MacBook, auch mit allen 23.034 gesetzten Blöcken.
-- Blöcke, Ziegel, Blaupause und Lehmlinge laufen über `InstancedMesh`. Nie ein Mesh pro Block.
+- Blöcke, Ziegel, Blaupause und Schaftis laufen über `InstancedMesh`. Nie ein Mesh pro Block.
 - Beim Setzen eines Blocks nur dessen Instanz aktualisieren.
 
 ## Spielstand

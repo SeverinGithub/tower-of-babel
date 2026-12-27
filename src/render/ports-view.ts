@@ -6,7 +6,9 @@ import { beltEnd, pathPoint } from '../sim/belts';
 import { portsOf, sizeOf, type Pose, type WorldPort } from '../sim/grid';
 import type { Game } from '../sim/state';
 import { portLabel } from '../ui/port-info';
+import { comicMaterial } from './comic-material';
 import { portColor } from './fit';
+import { box } from './shapes';
 
 const MAX_PORTS = 600, MAX_LABELS = 4, GRID_CELLS = 24;
 /** Schilder bleiben auf dem Bildschirm gleich groß, egal wie weit weg der Anschluss ist. */
@@ -67,7 +69,7 @@ export interface BuildHint { at: { x: number; z: number }; pose?: Pose; ok?: boo
 
 export class PortsView {
   readonly group = new THREE.Group();
-  private readonly chutes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.74, 0.3, 0.14), new THREE.MeshLambertMaterial(), MAX_PORTS);
+  private readonly chutes = new THREE.InstancedMesh(box(0.74, 0.3, 0.14, 0, 0, 0, 0xffffff, 'wood'), comicMaterial(), MAX_PORTS);
   private readonly arrows = new THREE.InstancedMesh(arrowShape(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), MAX_PORTS);
   private readonly cells = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }), MAX_PORTS);

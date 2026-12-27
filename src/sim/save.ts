@@ -8,11 +8,12 @@ import { tempoXpForNext } from './treadmill';
 import { BENCH_SPOT, CLAY, TREADMILL_SPOT, type UpgradeKind } from '../data/balance';
 import { isStationKind } from '../data/buildings';
 import { GRID } from '../data/grid';
+import { nameFor, sortFor, STALL_SPOT } from '../data/stall';
 
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
-interface SaveV12 {
-  version: 12;
+interface SaveV13 {
+  version: 13;
   seed: number; time: number; shekel: number;
   /** Fertige Schichten und die Blöcke der angefangenen. */
   layers: number; active: number[];
@@ -57,7 +58,7 @@ export function serialize(g: Game): string {
   const start = tower.blueprint.layerStart[tower.activeLayer];
   const active: number[] = [];
   for (let i = 0; i < tower.layerSize(tower.activeLayer); i++) if (tower.placed[start + i]) active.push(i);
-  const save: SaveV12 = {
+  const save: SaveV13 = {
     version: SAVE_VERSION, seed: g.seed, time: g.time, shekel: g.shekel,
     layers: tower.activeLayer, active, kinds: packKinds(tower.kinds), gold: g.gold, pep: g.pep, players: g.players, upgrades: g.upgrades,
     machines: g.machines, nextId: g.nextId, star: g.star, stats: g.stats, finishedAt: g.finishedAt,
@@ -68,7 +69,7 @@ export function serialize(g: Game): string {
 /** Blöcke pro Schicht im runden Alpha-Turm, den Version 1 noch kannte. */
 const ALPHA_LAYERS = [438, 410, 383, 358, 334, 312, 287, 266, 244, 224, 203, 186, 168, 153, 134, 120, 106, 92, 81, 69, 61, 51, 43, 35, 28, 22, 17, 12, 9, 6, 3, 2];
 
-type OldSave = Omit<SaveV12, 'version'> & { version: number };
+type OldSave = Omit<SaveV13, 'version'> & { version: number };
 
 /** Version 1 → 2: neuer Turm, in dem schon gleich viele Blöcke stehen. */
 function migrateV1(s: OldSave): OldSave {
@@ -136,7 +137,7 @@ function convertBuildings(s: OldSave): OldSave {
  * Version 5 → 6: Eine Hantelbank steht fest am Start. Version 6 → 7: Sie steht auf der anderen Seite.
  * Version 7 → 10: Daneben steht ein Laufband. Ist der Platz verbaut, kommt das Gerät auf den nächsten freien.
  */
-function placeFixed(g: Game, kind: 'bench' | 'treadmill', spot: { x: number; z: number; rot: number }) {
+function placeFixed(g: Game, kind: 'bench' | 'treadmill' | 'stall', spot: { x: number; z: number; rot: number }) {
   const old = g.machines.find((m) => m.kind === kind && isFixed(m));
   const id = old?.id ?? g.nextId++;
   g.machines = g.machines.filter((m) => m !== old);
@@ -175,7 +176,7 @@ function splitMolds(g: Game) {
 }
 
 /**
- * Version 11 → 12: Einige Gebäude gibt es nicht mehr, ihr voller Preis kommt zurück. Schafftis haben Werte,
+ * Version 11 → 12: Einige Gebäude gibt es nicht mehr, ihr voller Preis kommt zurück. Schaftis haben Werte,
  * und zwar überall den Durchschnitt, damit alte Fabriken gleich schnell weiterlaufen.
  */
 function retire(s: OldSave) {
@@ -214,8 +215,11 @@ export function deserialize(text: string): Game {
   if (offGrid) old = { ...old, version: 11 };
   let loose: number[] = [];
   if (old.version === 11) ({ save: old, loose } = retire(old));
+  // Version 12 → 13: Am Fluss steht der Schafti-Laden, und jeder Schafti hat Sorte und Namen
+  const addsStall = old.version === 12;
+  if (addsStall) old = { ...old, version: 13, machines: old.machines.map((m) => (m.kind === 'golem' ? { ...m, sort: sortFor(m.stats), name: nameFor(m.id) } : m)) };
   if (old.version !== SAVE_VERSION) throw new Error(`Unbekannte Version des Spielstands: ${old.version}`);
-  const s = old as SaveV12;
+  const s = old as SaveV13;
   const g = emptyGame(s.seed);
   const { layerStart } = g.tower.blueprint, kinds = unpackKinds(s.kinds, g.tower.kinds.length);
   for (let id = 0; id < layerStart[s.layers]; id++) g.tower.place(id, kinds[id]);
@@ -229,5 +233,6 @@ export function deserialize(text: string): Game {
   if (movesBench) placeFixed(g, 'bench', BENCH_SPOT);
   if (addsTreadmill) placeFixed(g, 'treadmill', TREADMILL_SPOT);
   if (splitsMolds) splitMolds(g);
+  if (addsStall) placeFixed(g, 'stall', STALL_SPOT);
   return g;
 }

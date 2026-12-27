@@ -1,6 +1,6 @@
 # How They Built the Tower of Babel
 
-Ein 3D-Incremental-Game im Browser: Du schöpfst Lehm am Euphrat, trocknest Ziegel und füllst damit Block für Block die Blaupause des Turms von Babel. Jeder Block bringt Geld, und nach und nach übernehmen Maschinen und Lehmlinge die Arbeit.
+Ein 3D-Incremental-Game im Browser: Du schöpfst Lehm am Euphrat, trocknest Ziegel und füllst damit Block für Block die Blaupause des Turms von Babel. Jeder Block bringt Geld, und nach und nach übernehmen Maschinen und Schaftis die Arbeit.
 
 **Stand:** Die erste rohe Alpha ist spielbar, vom ersten Klumpen Lehm bis zur Turmspitze (23.034 Blöcke, 157,5 m). Bis zu acht Spieler bauen gemeinsam. Als Nächstes: die Startwerte anpassen ([Issue 2](../../issues/2)).
 

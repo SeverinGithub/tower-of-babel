@@ -274,7 +274,7 @@ describe('Turm, Monumente und Chaos', () => {
     }
   });
 
-  it('Trommel, Horn und Ziege treiben Schafftis an, Essen den Spieler', () => {
+  it('Trommel, Horn und Ziege treiben Schaftis an, Essen den Spieler', () => {
     const g = newGame(), calm = golemSpeed(g), drum = add(g, 'drum', 20, 20), hearth = add(g, 'hearth', 24, 20);
     expect(act(g, 'use', drum)).toBe(true);
     expect(golemSpeed(g)).toBeCloseTo(calm * PEP.drum.factor);

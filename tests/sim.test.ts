@@ -202,7 +202,7 @@ describe('Automatisierung', () => {
     expect(g.stats.placedByHand).toBe(0);
   });
 
-  it('schickt nie zwei Lehmlinge zum selben Platz', () => {
+  it('schickt nie zwei Schaftis zum selben Platz', () => {
     const g = factory(12);
     for (let i = 0; i < 120 / TICK; i++) {
       step(g);
@@ -219,7 +219,7 @@ describe('Automatisierung', () => {
       if (min % 5 === 4) { expect(g.tower.count).toBeGreaterThan(last); last = g.tower.count; }
     }
     expect(g.tower.count).toBe(23034);
-    console.log(`Turm mit 20 Lehmlingen fertig nach ${(g.finishedAt! / 60).toFixed(0)} Minuten`);
+    console.log(`Turm mit 20 Schaftis fertig nach ${(g.finishedAt! / 60).toFixed(0)} Minuten`);
   }, 60_000); // simuliert mehrere Stunden, auf langsamen Rechnern dauert das
 });
 
@@ -462,7 +462,7 @@ describe('Förderbänder', () => {
     expect(g.machines.includes(belt)).toBe(false);
   });
 
-  it('führen die Treppe hinauf, und Lehmlinge bleiben oben und bauen von dort', () => {
+  it('führen die Treppe hinauf, und Schaftis bleiben oben und bauen von dort', () => {
     const g = newGame();
     fillLayers(g, 4);
     g.shekel = 100_000;
@@ -536,7 +536,7 @@ describe('Spielstand', () => {
   it('stellt in Version 7 das Laufband dazu, auch wenn sein Platz verbaut ist', () => {
     for (const blocked of [false, true]) {
       const a = newGame();
-      a.machines = a.machines.filter((m) => m.kind !== 'treadmill');
+      a.machines = a.machines.filter((m) => m.kind !== 'treadmill' && m.kind !== 'stall');
       if (blocked) add(a, 'crate', TREADMILL_SPOT.x, TREADMILL_SPOT.z);
       const old = JSON.parse(serialize(a));
       old.version = 7;
