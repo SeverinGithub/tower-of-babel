@@ -18,10 +18,10 @@ export function thumbnails(geometry: (kind: MachineKind) => THREE.BufferGeometry
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(SIZE, SIZE, false);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 1, 300);
-  const sun = new THREE.DirectionalLight(0xfff0d0, 2.8);
+  const sun = new THREE.DirectionalLight(0xffe9bd, 2.35);
   sun.position.set(-3, 6, 4);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xc99a5e, 1.7), sun);
-  const pipeline = new ComicPipeline(renderer), material = comicMaterial();
+  scene.add(new THREE.HemisphereLight(0xf6f0e4, 0xe3c48c, 2.1), sun);
+  const pipeline = new ComicPipeline(renderer, 0), material = comicMaterial();
   pipeline.resize();
   const cell = brickGeometry(CELL * 0.94, CELL * 0.94, CELL * 0.94, 0xd3a566), blades = bladeGeometry(), bounds = new THREE.Box3(), ball = new THREE.Sphere();
   for (const kind of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'treadmill', 'belt', ...STATION_KINDS] as MachineKind[]) {

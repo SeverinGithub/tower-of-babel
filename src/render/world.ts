@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { WORLD } from '../data/balance';
 import { comicMaterial, setComicTime } from './comic-material';
+import { random, stroke } from './comic-textures';
 import { hash, merge, tint } from './shapes';
+import { makeSky } from './sky';
 
-const SKY_TOP = 0x5fa3d6, HORIZON = 0xf3dcb0;
+const HAZE = 0xdddccb;
 
 const noise = (x: number, z: number) =>
   Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.038) + 0.5 * Math.sin(x * 0.11 - z * 0.07) + 0.25 * Math.sin(z * 0.21 + x * 0.05);
@@ -26,8 +28,8 @@ function makeGround() {
   const geo = new THREE.PlaneGeometry(2, 2, seg, seg).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3), wet = new Float32Array(pos.count), uv = geo.attributes.uv;
-  const sand = new THREE.Color(0xcfa56e), light = new THREE.Color(0xdcb984);
-  const clay = new THREE.Color(0x8a5636), green = new THREE.Color(0x9aa457), c = new THREE.Color();
+  const sand = new THREE.Color(0xb3a578), light = new THREE.Color(0xc1b798);
+  const clay = new THREE.Color(0x8f6238), green = new THREE.Color(0xa9a555), c = new THREE.Color();
   const spread = (u: number) => 62 * u + 260 * u ** 5;
   for (let i = 0; i < pos.count; i++) {
     const x = spread(pos.getX(i)), z = spread(pos.getZ(i));
@@ -49,25 +51,25 @@ function makeGround() {
   return mesh;
 }
 
-/** Comicwasser: Farbfelder, Schaumkringel und Glanzlichter mit Tuschekante. */
+/** Gemaltes Wasser: ruhige Farbfelder und helle, spitz zulaufende Pinselstriche. */
 function waterTexture() {
-  const size = 512, cv = document.createElement('canvas');
+  const size = 512, cv = document.createElement('canvas'), rnd = random(17);
   cv.width = cv.height = size;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#3f9fae';
+  ctx.fillStyle = '#6fb3b4';
   ctx.fillRect(0, 0, size, size);
-  const blob = (x: number, y: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = color;
-    for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) { ctx.beginPath(); ctx.ellipse(x + ox, y + oy, w, h, 0, 0, 7); ctx.fill(); }
+  const tiled = (x: number, y: number, draw: () => void) => {
+    for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) { ctx.save(); ctx.translate(x + ox, y + oy); draw(); ctx.restore(); }
   };
-  for (let i = 0; i < 40; i++) blob(hash(i, 1) * size, hash(i, 2) * size, 50 + hash(i, 3) * 90, 10 + hash(i, 4) * 16, i % 2 ? 'rgba(28,108,140,.26)' : 'rgba(120,214,206,.24)');
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 46; i++) {
-    const x = hash(i, 5) * size, y = hash(i, 6) * size, w = 16 + hash(i, 7) * 42;
-    for (const ox of [-size, 0, size]) for (const [dy, color, line] of [[3, 'rgba(16,66,92,.5)', 6], [0, 'rgba(240,255,250,.9)', 4]] as const) {
-      ctx.strokeStyle = color; ctx.lineWidth = line;
-      ctx.beginPath(); ctx.moveTo(x + ox - w, y + dy); ctx.quadraticCurveTo(x + ox - w / 2, y + dy - 9, x + ox, y + dy); ctx.quadraticCurveTo(x + ox + w / 2, y + dy + 9, x + ox + w, y + dy); ctx.stroke();
-    }
+  for (let i = 0; i < 60; i++) {
+    const w = 50 + rnd() * 100, h = 8 + rnd() * 18, x = rnd() * size, y = rnd() * size;
+    ctx.fillStyle = i % 2 ? 'rgba(62,142,156,.2)' : 'rgba(160,214,200,.2)';
+    tiled(x, y, () => { ctx.beginPath(); ctx.ellipse(0, 0, w, h, 0, 0, 7); ctx.fill(); });
+  }
+  for (let i = 0; i < 34; i++) {
+    const len = 40 + rnd() * 90, sway = 2 + rnd() * 4, x = rnd() * size, y = rnd() * size, w = 2.5 + rnd() * 3;
+    const pts = Array.from({ length: 12 }, (_, k): [number, number] => [(k / 11) * len, Math.sin(k * 0.6) * sway]);
+    tiled(x, y, () => stroke(ctx, pts, w, 'rgba(233,240,228,.75)'));
   }
   const t = new THREE.CanvasTexture(cv);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -112,13 +114,14 @@ export const PALMS: readonly [number, number][] = [
 
 export class World {
   readonly scene = new THREE.Scene();
-  private readonly sun = new THREE.DirectionalLight(0xfff0d0, 3.1);
+  private readonly sun = new THREE.DirectionalLight(0xffe9bd, 2.35);
+  private readonly sky = makeSky();
   private readonly water: THREE.CanvasTexture;
 
   constructor() {
     const { scene } = this;
-    scene.fog = new THREE.Fog(HORIZON, 160, 620);
-    scene.add(new THREE.HemisphereLight(0xcfe6ff, 0xc99a5e, 1.55));
+    scene.fog = new THREE.Fog(HAZE, 90, 680);
+    scene.add(new THREE.HemisphereLight(0xf6f0e4, 0xe3c48c, 2.1));
 
     const { sun } = this;
     sun.position.set(-230, 330, 110);
@@ -132,21 +135,12 @@ export class World {
     sun.shadow.normalBias = 0.12;
     scene.add(sun);
 
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(850, 24, 16),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide, depthWrite: false,
-        uniforms: { top: { value: new THREE.Color(SKY_TOP) }, low: { value: new THREE.Color(HORIZON) } },
-        vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-        fragmentShader: 'uniform vec3 top, low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(0., .55, h)), 1.);\n#include <colorspace_fragment>\n}',
-      }),
-    );
-    scene.add(sky, makeGround());
+    scene.add(this.sky, makeGround());
 
     this.water = waterTexture();
     const river = new THREE.Mesh(
       new THREE.PlaneGeometry(700, RIVER_END - WORLD.waterZ + 4).rotateX(-Math.PI / 2),
-      new THREE.MeshPhongMaterial({ map: this.water, transparent: true, opacity: 0.88, shininess: 60, specular: 0x887755 }),
+      new THREE.MeshPhongMaterial({ map: this.water, transparent: true, opacity: 0.9, shininess: 30, specular: 0x665c44 }),
     );
     river.position.set(0, -0.28, (RIVER_END + WORLD.waterZ) / 2);
     river.receiveShadow = true;
@@ -185,7 +179,7 @@ export class World {
 
   /** Tafelberge aus Gesteinsschichten, jede etwas anders gefärbt und breit. */
   private addMesas() {
-    const parts: THREE.BufferGeometry[] = [], tones = [0xc98e5c, 0xd9a270, 0xb97c50, 0xe0b07c];
+    const parts: THREE.BufferGeometry[] = [], tones = [0xb39a72, 0xc2aa80, 0xa58c66, 0xcab58c];
     for (const [x, z, r, h] of [[-150, -120, 26, 30], [-105, -165, 16, 20], [140, -140, 32, 24], [175, -60, 18, 34], [-190, 20, 22, 22], [90, 190, 30, 20], [-80, 200, 24, 26]]) {
       const n = 6, step = (h * 1.3) / n;
       for (let i = 0; i < n; i++) {
@@ -238,6 +232,7 @@ export class World {
 
   update(time: number) {
     setComicTime(time);
+    this.sky.rotation.y = time * 0.0012;
     this.water.offset.set(time * 0.012, Math.sin(time * 0.3) * 0.01);
   }
 }

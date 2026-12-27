@@ -1,10 +1,14 @@
-// Das eine Material für alles Feste: gemalte Textur, Licht in Stufen, Schraffur im Schatten, Glanzlichter auf Metall und Glasur.
+// Das eine Material für alles Feste: Aquarelltextur, warmes weiches Licht, warme Schatten, sanfter Glanz auf Metall und Glasur.
 import * as THREE from 'three';
 import { comicTextures, GAIN } from './comic-textures';
 import { layerOf, SURFACES, type Surface } from './shapes';
 
 /** Wie stark ein Material glänzt. */
 const GLOSS: Partial<Record<Surface, number>> = { metal: 1, glaze: 0.9, mud: 0.18, pot: 0.3, leaf: 0.2 };
+/** Farbstich je Material: Holz wird Ocker, Stein sandig, Lehm wärmer. */
+const GRADE: Partial<Record<Surface, [number, number, number]>> = {
+  wood: [1.5, 1.36, 0.74], stone: [1.02, 1.02, 0.94], clay: [1.12, 1.08, 0.8], rope: [1.05, 1, 0.8], straw: [1.1, 1.02, 0.7], mud: [1.3, 1.25, 1], pot: [1.12, 1.1, 0.8], glaze: [1.1, 1.2, 0.86], leaf: [1.12, 1.02, 0.9],
+};
 const time = { value: 0 };
 /** Lässt Feuer flackern. */
 export const setComicTime = (t: number) => { time.value = t; };
@@ -28,7 +32,11 @@ vLayer = aLayer;
 #endif
 #if defined( COMIC_BLOCKS ) && defined( USE_INSTANCING )
   // Jeder Turmblock bekommt nach seinem Platz eins der Bilder, gespiegelt oder nicht. Selten sind es Kritzeleien.
-  float pick = fract( sin( dot( floor( instanceMatrix[ 3 ].xyz + 0.5 ), vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+  uvec3 cell = uvec3( ivec3( floor( instanceMatrix[ 3 ].xyz * 2. + 0.5 ) ) + 4096 );
+  uint seed = ( cell.x * 73856093u ) ^ ( cell.y * 19349663u ) ^ ( cell.z * 83492791u );
+  seed = ( seed ^ ( seed >> 15 ) ) * 2246822519u;
+  seed = ( seed ^ ( seed >> 13 ) ) * 3266489917u;
+  float pick = float( ( seed ^ ( seed >> 16 ) ) & 65535u ) / 65536.;
   vLayer += pick > 0.988 ? 3. : floor( pick * 3. );
   if ( fract( pick * 57. ) > 0.5 && pick <= 0.988 ) vTex.x = 1. - vTex.x;
 #endif`;
@@ -41,39 +49,40 @@ flat varying float vLayer;
   varying float vWet;
 #endif
 const float GLOSS[ ${SURFACES.length} ] = float[ ${SURFACES.length} ]( ${SURFACES.map((s) => float(GLOSS[s] ?? 0)).join(', ')} );
-/** Drei Lichtstufen mit weichem Übergang. */
-float comicRamp( float d ) { return 0.62 * smoothstep( 0., 0.09, d ) + 0.38 * smoothstep( 0.4, 0.52, d ); }
+const vec3 GRADE[ ${SURFACES.length} ] = vec3[ ${SURFACES.length} ]( ${SURFACES.map((s) => `vec3( ${(GRADE[s] ?? [1, 1, 1]).map(float).join(', ')} )`).join(', ')} );
+/** Flächen zur Sonne sind fast gleich hell, abgewandte fallen weich ab. */
+float comicRamp( float d ) { return smoothstep( -0.05, 0.62, d ); }
 #include <common>`;
 const MAP = /* glsl */`
 #ifdef COMIC_GROUND
   // Zwei Maßstäbe übereinander, damit man die Kachel aus der Ferne nicht sieht
   vec4 texel = texture( comicMap, vec3( vTex, ${float(layerOf('sand'))} ) );
   vec3 wide = texture( comicMap, vec3( vTex.yx * 0.083 + 0.37, ${float(layerOf('sand'))} ) ).rgb;
+  // In der Ferne zählen nur noch die großen Flecken
+  texel.rgb = mix( texel.rgb, vec3( ${float(1 / GAIN)} ), smoothstep( 15., 80., length( vViewPosition ) ) );
   texel = mix( texel, texture( comicMap, vec3( vTex * 1.3, ${float(layerOf('mud'))} ) ), vWet );
-  texel.a = texture( comicMap, vec3( vTex * 3.5, 0. ) ).a;
-  texel.rgb *= mix( vec3( 1. ), wide * ${float(GAIN)}, 0.4 );
+  texel.rgb *= mix( vec3( 1. ), wide * ${float(GAIN)}, 0.45 );
 #else
   vec4 texel = texture( comicMap, vec3( vTex, vLayer ) );
 #endif
-diffuseColor.rgb *= texel.rgb * ${float(GAIN)};`;
+diffuseColor.rgb *= texel.rgb * ${float(GAIN)} * GRADE[ int( vLayer + 0.5 ) ];`;
 const FINISH = /* glsl */`
 {
   float full = max( 0.02, dot( diffuseColor.rgb, vec3( 0.33 ) ) );
   float lit = clamp( dot( reflectedLight.directDiffuse, vec3( 0.33 ) ) / full, 0., 1. );
-  // Schatten kühl und schraffiert
-  float dark = 1. - smoothstep( 0.06, 0.5, lit );
-  outgoingLight *= mix( vec3( 1. ), vec3( 0.86, 0.88, 1.04 ), dark );
-  outgoingLight *= 1. - 0.42 * dark * texel.a;
+  // Schatten bleiben warm, nur etwas grauer
+  float dark = 1. - smoothstep( 0.03, 0.45, lit );
+  outgoingLight *= mix( vec3( 1. ), vec3( 1., 0.95, 1.06 ), dark );
   int kind = int( vLayer + 0.5 );
   float gloss = GLOSS[ kind ];
   vec3 eye = normalize( vViewPosition );
   #if NUM_DIR_LIGHTS > 0
     if ( gloss > 0. ) {
       float shine = dot( normal, normalize( directionalLights[ 0 ].direction + eye ) );
-      outgoingLight += gloss * lit * vec3( 1., 0.95, 0.8 ) * ( 0.75 * smoothstep( 0.965, 0.98, shine ) + 0.16 * smoothstep( 0.86, 0.89, shine ) );
+      outgoingLight += gloss * lit * vec3( 1., 0.95, 0.8 ) * ( 0.34 * smoothstep( 0.95, 0.995, shine ) + 0.12 * smoothstep( 0.75, 0.97, shine ) );
     }
   #endif
-  outgoingLight += diffuseColor.rgb * 0.3 * smoothstep( 0.62, 0.9, 1. - abs( dot( normal, eye ) ) ) * ( 1. - dark * 0.6 );
+  outgoingLight += diffuseColor.rgb * 0.12 * smoothstep( 0.5, 1., 1. - abs( dot( normal, eye ) ) ) * ( 1. - dark * 0.6 );
   if ( kind == ${layerOf('fire')} ) outgoingLight = diffuseColor.rgb * ( 1.5 + 0.22 * sin( comicTime * 11. + vTex.x * 9. ) + 0.12 * sin( comicTime * 23. ) );
 }
 #include <opaque_fragment>`;

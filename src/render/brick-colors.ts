@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { baseKind, isCarved } from '../sim/stock';
 
-const PLAIN = Array.from({ length: 5 }, (_, i) => new THREE.Color().setHSL(0.07, 0.58, 0.48 + i * 0.02));
-const FINE = [0xcf9a66, 0xf0d7a8, 0x1f8fc6, 0xffbe28].map((c) => new THREE.Color(c));
+const PLAIN = Array.from({ length: 5 }, (_, i) => new THREE.Color().setHSL(0.105 + i * 0.005, 0.52, 0.53 + i * 0.017));
+const FINE = [0xcba75c, 0xeadfb8, 0x2f9ca4, 0xffa91f].map((c) => new THREE.Color(c));
 /** Beschriftete Ziegel sind etwas dunkler und rötlich, damit man sie vom Stapel unterscheidet. */
 const INK = new THREE.Color(0.78, 0.66, 0.62);
 
