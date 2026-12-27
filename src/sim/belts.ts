@@ -2,7 +2,9 @@
 // nur eine Zahl: sein Weg vom Anfang in Metern. Der vorderste steht zuerst in der Liste.
 import { BELT, FOOTPRINT, PRICES, WORLD } from '../data/balance';
 import { rampAt } from './stairs';
-import type { Belt, Crate, Game } from './state';
+import { addBricks, type Stock } from './stock';
+import { accepts, extract, insert, isSink, isSource, offered } from './logistics';
+import type { Belt, Game, Machine } from './state';
 
 export interface Point { x: number; y: number; z: number }
 
@@ -42,6 +44,7 @@ function free(g: Game, x: number, y: number, z: number, path: number[], from: Be
   return g.machines.every((m) => {
     if (m.kind === 'golem') return true;
     if (m.kind === 'belt') return !hits(m.path, m === from ? m.path.length - 6 : m.path.length);
+    if (m.kind === 'cart' || m.kind === 'litter') return true;
     return y > 1 || Math.hypot(m.x - x, m.z - z) >= FOOTPRINT[m.kind] + BELT.width / 2;
   });
 }
@@ -112,13 +115,18 @@ const startHeight = (g: Game, x: number, z: number) => beltHeight(g, x, z, g.tow
 
 export const beltCost = (path: number[]) => (path.length / 3 - 1) * PRICES.belt.base;
 
-const crateAt = (g: Game, p: Point, skip?: Point) => g.machines.filter((m): m is Crate =>
-  m.kind === 'crate' && p.y < 1 && Math.hypot(m.x - p.x, m.z - p.z) <= BELT.crateReach
-  && !(skip && Math.hypot(m.x - skip.x, m.z - skip.z) <= BELT.crateReach));
+const near = (m: Machine, p: Point) => Math.hypot(m.x - p.x, m.z - p.z) <= BELT.crateReach + (m.kind === 'crate' ? 0 : Math.max(0, FOOTPRINT[m.kind] - 1));
 
-export const beltSources = (g: Game, path: number[]) => crateAt(g, pathPoint(path, 0));
-const beltTargets = (g: Game, b: Belt) => crateAt(g, beltEnd(b), pathPoint(b.path, 0));
-/** Endet das Band in einer Kiste, holt dort niemand Ziegel vom Band. */
+/** Kisten und Maschinen am Anfang, aus denen das Band Ziegel nehmen kann. */
+export const beltSources = (g: Game, path: number[]) => {
+  const p = pathPoint(path, 0);
+  return p.y < 1 ? g.machines.filter(isSource).filter((m) => near(m, p)) : [];
+};
+const beltTargets = (g: Game, b: Belt) => {
+  const p = beltEnd(b), start = pathPoint(b.path, 0);
+  return p.y < 1 ? g.machines.filter(isSink).filter((m) => near(m, p) && !near(m, start)) : [];
+};
+/** Endet das Band in einer Kiste oder Maschine, holt dort niemand Ziegel vom Band. */
 export const endsInCrate = (g: Game, b: Belt) => beltTargets(g, b).length > 0;
 
 /** Schiebt die Ziegel weiter. Gäste rufen das selbst auf, damit zwischen zwei Nachrichten nichts stockt. */
@@ -133,26 +141,37 @@ export function moveBelt(b: Belt, dt: number) {
 
 export function updateBelt(g: Game, b: Belt, dt: number) {
   moveBelt(b, dt);
-  const { items } = b;
+  const { items, wares } = b;
   if (items.length && items[0] >= beltLength(b)) {
-    const crate = beltTargets(g, b).find((c) => c.bricks < BELT.crateCapacity);
-    if (crate) { items.shift(); crate.bricks++; b.rev++; }
+    const kind = wares[0] ?? 0, to = beltTargets(g, b).find((m) => accepts(m, kind));
+    if (to) { items.shift(); wares.shift(); insert(to, kind); b.rev++; }
   }
   if (items.length && items[items.length - 1] < BELT.gap) return;
-  const crate = beltSources(g, b.path).find((c) => c.bricks > 0);
-  if (crate) { crate.bricks--; items.push(0); b.rev++; }
+  for (const from of beltSources(g, b.path)) {
+    const kind = offered(g, from, b);
+    if (kind < 0) continue;
+    extract(from, kind, b);
+    items.push(0);
+    wares.push(kind);
+    b.rev++;
+    return;
+  }
 }
 
 /** Ziegel zwischen zwei Stellen des Bandes. */
 export const bricksBetween = (b: Belt, from: number, to: number) => b.items.reduce((n, d) => n + Number(d >= from && d <= to), 0);
 
-/** Nimmt höchstens `max` Ziegel aus diesem Abschnitt, die vordersten zuerst. */
-export function takeFromBelt(b: Belt, from: number, to: number, max: number) {
+/** Nimmt höchstens `max` Ziegel aus diesem Abschnitt, die vordersten zuerst, und legt sie in `into`. */
+export function takeFromBelt(b: Belt, from: number, to: number, max: number, into: Stock) {
   const first = b.items.findIndex((d) => d <= to);
   if (first < 0) return 0;
   let n = 0;
   while (n < max && first + n < b.items.length && b.items[first + n] >= from) n++;
-  if (n > 0) { b.items.splice(first, n); b.rev++; }
+  if (n > 0) {
+    b.items.splice(first, n);
+    for (const k of b.wares.splice(first, n)) addBricks(into, k);
+    b.rev++;
+  }
   return n;
 }
 
@@ -160,6 +179,7 @@ export function takeFromBelt(b: Belt, from: number, to: number, max: number) {
 export function cutBelt(b: Belt, at: number) {
   const removed = beltLength(b) - at;
   b.path.length = (at + 1) * 3;
+  b.wares = b.wares.filter((_, i) => b.items[i] <= at);
   b.items = b.items.filter((d) => d <= at);
   b.rev++;
   b.pathRev++;

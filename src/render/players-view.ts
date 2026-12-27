@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../sim/state';
+import { listKinds } from '../sim/stock';
+import { brickColor } from './brick-colors';
 import { merge, tint } from './world';
 
 const ROBES = [0xc94f3d, 0x2f7fc1, 0x3f9b58, 0x7b4bb0, 0xe0a02b, 0x2c9c98, 0xd06a9a, 0x5d6b7a];
@@ -61,21 +63,21 @@ function label(name: string) {
   return s;
 }
 
-interface View { root: THREE.Group; stack: THREE.Mesh[]; tag: THREE.Sprite; name: string; body: THREE.Mesh; walk: number }
+interface View { root: THREE.Group; stack: THREE.Mesh[]; tag: THREE.Sprite; name: string; body: THREE.Mesh; walk: number; outfit: number }
 
 /** Zeichnet die anderen Spieler mit Namen und Ziegelstapel. */
 export class PlayersView {
   readonly group = new THREE.Group();
   private readonly views = new Map<string, View>();
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private readonly brick = tint(new THREE.BoxGeometry(0.4, 0.22, 0.34), 0xcf9a66);
+  private readonly bricks = Array.from({ length: 8 }, (_, k) => tint(new THREE.BoxGeometry(0.4, 0.22, 0.34), brickColor(k, 1).getHex()));
 
-  private create(id: string, name: string): View {
+  private create(id: string, name: string, outfit: number): View {
     const root = new THREE.Group();
-    const mesh = new THREE.Mesh(body(ROBES[(Number(id.slice(1)) || 0) % ROBES.length]), this.material);
+    const mesh = new THREE.Mesh(body(ROBES[(outfit > 0 ? outfit - 1 : Number(id.slice(1)) || 0) % ROBES.length]), this.material);
     mesh.castShadow = true;
     const stack = Array.from({ length: MAX_STACK }, (_, i) => {
-      const b = new THREE.Mesh(this.brick, this.material);
+      const b = new THREE.Mesh(this.bricks[0], this.material);
       b.position.set(0, 1.05 + i * 0.225, -0.46);
       b.rotation.y = Math.sin(i * 5.1) * 0.07;
       b.castShadow = true;
@@ -84,7 +86,7 @@ export class PlayersView {
     const tag = label(name);
     root.add(mesh, tag, ...stack);
     this.group.add(root);
-    const view = { root, stack, tag, name, body: mesh, walk: 0 };
+    const view = { root, stack, tag, name, body: mesh, walk: 0, outfit };
     this.views.set(id, view);
     return view;
   }
@@ -102,8 +104,8 @@ export class PlayersView {
       if (p.id === ownId) continue;
       const name = names.get(p.id) ?? '';
       let v = this.views.get(p.id);
-      if (v && v.name !== name) { this.remove(p.id, v); v = undefined; }
-      if (!v) { v = this.create(p.id, name); v.root.position.set(p.x, p.y, p.z); v.root.rotation.y = p.yaw; }
+      if (v && (v.name !== name || v.outfit !== p.outfit)) { this.remove(p.id, v); v = undefined; }
+      if (!v) { v = this.create(p.id, name, p.outfit); v.root.position.set(p.x, p.y, p.z); v.root.rotation.y = p.yaw; }
       const { position, rotation } = v.root, k = Math.min(1, dt * 12);
       const dx = p.x - position.x, dy = p.y - position.y, dz = p.z - position.z;
       const far = Math.hypot(dx, dy, dz) > 12;
@@ -113,7 +115,8 @@ export class PlayersView {
       v.walk += moving ? dt * 11 : 0;
       v.body.position.y = moving ? Math.abs(Math.sin(v.walk)) * 0.09 : 0;
       v.body.rotation.z = moving ? Math.sin(v.walk) * 0.05 : 0;
-      v.stack.forEach((b, i) => { b.visible = i < p.bricks; });
+      const kinds = listKinds(p, MAX_STACK);
+      v.stack.forEach((b, i) => { b.visible = i < kinds.length; b.geometry = this.bricks[kinds[i] ?? 0]; });
       v.tag.position.y = Math.max(1.95, 1.2 + Math.min(p.bricks, MAX_STACK) * 0.225);
     }
     for (const [id, v] of this.views) if (!g.players[id]) this.remove(id, v);

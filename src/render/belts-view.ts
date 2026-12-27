@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BELT } from '../data/balance';
 import { beltLength, jamStart, pathPoint } from '../sim/belts';
 import type { Belt, Game } from '../sim/state';
+import { brickColor } from './brick-colors';
 import { box, merge } from './world';
 
 const WOOD = 0x9a6a3c, DARK = 0x6f4826;
@@ -37,6 +38,8 @@ export class BeltsView {
   private readonly bricks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.26, 0.36), new THREE.MeshLambertMaterial(), MAX_BRICKS);
   private readonly draft: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly o = new THREE.Object3D();
+  private readonly shown = new Uint8Array(MAX_BRICKS);
+  private recolor = false;
   private built = '';
   private jams = '';
 
@@ -50,8 +53,7 @@ export class BeltsView {
       this.group.add(m);
     }
     this.o.rotation.order = 'YXZ';
-    const c = new THREE.Color();
-    for (let i = 0; i < MAX_BRICKS; i++) this.bricks.setColorAt(i, c.setHSL(0.07, 0.58, 0.48 + ((i * 7) % 5) * 0.02));
+    for (let i = 0; i < MAX_BRICKS; i++) this.bricks.setColorAt(i, brickColor(0, i));
     this.surface.setColorAt(0, RUNNING);
     this.frames.setColorAt(0, PLAIN);
   }
@@ -78,7 +80,13 @@ export class BeltsView {
 
     let bricks = 0, slats = 0;
     belts.forEach((b, n) => {
-      for (const d of b.items) if (bricks < MAX_BRICKS) this.bricks.setMatrixAt(bricks++, this.put(b.path, d, TOP + 0.17));
+      b.items.forEach((d, i) => {
+        if (bricks >= MAX_BRICKS) return;
+        const kind = b.wares[i] ?? 0;
+        // Die Farbe nur anfassen, wenn an dieser Stelle vorher etwas anderes lag
+        if (this.shown[bricks] !== kind) { this.shown[bricks] = kind; this.bricks.setColorAt(bricks, brickColor(kind, bricks)); this.recolor = true; }
+        this.bricks.setMatrixAt(bricks++, this.put(b.path, d, TOP + 0.17));
+      });
       const length = beltLength(b), stop = jam[n] < 0 ? length : jam[n];
       for (let i = 0; i < length && slats < MAX_SLATS; i++) {
         const k = i * 3;
@@ -88,6 +96,7 @@ export class BeltsView {
         if (d <= length) this.slats.setMatrixAt(slats++, this.put(b.path, d, TOP + 0.035));
       }
     });
+    if (this.recolor) { this.recolor = false; this.bricks.instanceColor!.needsUpdate = true; }
     this.bricks.count = bricks;
     this.slats.count = slats;
     // Nur den benutzten Teil zur Grafikkarte schicken

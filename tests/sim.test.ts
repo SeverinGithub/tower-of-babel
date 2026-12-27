@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { BLOCK_HEIGHT, generateBlueprint, rampPoint, TOWER, towerDistance } from '../src/sim/blueprint';
 import { carryLimit, execute, placeBlock, price } from '../src/sim/commands';
 import { deserialize, serialize } from '../src/sim/save';
+import { computeAim } from '../src/input/aim';
 import { newGame, newMachine, newPlayer, type Belt, type Crate, type Game, type Golem, type Mold } from '../src/sim/state';
 import { beltEnd, beltLength, beltStart, drawBelt, jamStart, updateBelt } from '../src/sim/belts';
 import { step, TICK } from '../src/sim/step';
 import { movePlayer } from '../src/sim/movement';
 import { stairGoal, stairStart } from '../src/sim/stairs';
-import { BELT, PLAYER, TRAINING, type MachineKind } from '../src/data/balance';
+import { BELT, BENCH_SPOT, FOOTPRINT, PLAYER, TRAINING, type MachineKind } from '../src/data/balance';
 import { updateLift, xpForNext } from '../src/sim/training';
 
 const run = (g: Game, seconds: number) => {
@@ -193,12 +194,10 @@ describe('Hantelbank', () => {
     Object.assign(p, { x: 6, z: 22 });
     return { g, p, machineId, start: () => execute(g, { type: 'startTraining', playerId: 'p1', machineId }) };
   };
-  /** Ein Zug mit der Nadel im Abstand `off` zur Mitte, danach die Pause abwarten. */
+  /** Ein Zug mit der Nadel im Abstand `off` zur Mitte. */
   const pull = (g: Game, off: number) => {
     const p = g.players.p1;
-    const ok = execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target + off });
-    updateLift(p, 1);
-    return ok;
+    return execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target + off });
   };
 
   it('gibt mit wachsender Combo mehr XP und setzt sie bei einem Fehler zurück', () => {
@@ -211,11 +210,17 @@ describe('Hantelbank', () => {
     expect([p.lift!.combo, p.training.xp]).toEqual([0, 35]);
   });
 
-  it('lässt während einer Wiederholung keinen zweiten Zug zu', () => {
+  it('lässt den nächsten Zug sofort zu, mit neuem Feld und laufender Nadel', () => {
     const { g, p, start } = gym();
     start();
-    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(true);
-    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(false);
+    for (const off of [0, 0.2, 0]) {
+      const { target } = p.lift!;
+      expect(pull(g, off)).toBe(true);
+      expect(p.lift!.target).not.toBe(target);
+      const { pos } = p.lift!;
+      updateLift(p, 0.01);
+      expect(p.lift!.pos).not.toBe(pos);
+    }
   });
 
   it('hält die Nadel auf der Leiste', () => {
@@ -238,6 +243,18 @@ describe('Hantelbank', () => {
     pull(g, 0);
     expect([p.training.level, p.lift]).toEqual([TRAINING.maxLevel, null]);
     expect(start()).toBe(false);
+  });
+
+  it('steht von Anfang an fest da und ist nicht zu kaufen', () => {
+    const g = newGame(), p = g.players.p1, bench = g.machines.find((m) => m.kind === 'bench')!;
+    g.shekel = 10_000;
+    Object.assign(p, { x: BENCH_SPOT.x, z: BENCH_SPOT.z - 2 });
+    expect(price(g, 'bench')).toBe(null);
+    expect(execute(g, { type: 'build', playerId: 'p1', kind: 'bench', x: -12, z: 20, rot: 0 })).toBe(false);
+    expect(execute(g, { type: 'remove', playerId: 'p1', machineId: bench.id })).toBe(false);
+    const aim = computeAim(g, p, { x: p.x, y: 0.7, z: p.z }, { x: 0, y: 0, z: 1 });
+    expect([aim.machine, aim.info]).toEqual([bench, 'Kraft 0 von 10']);
+    expect(execute(g, aim.command!)).toBe(true);
   });
 
   it('beendet das Training, wenn die Bank abgerissen wird, und hat nur Platz für einen', () => {
@@ -380,6 +397,32 @@ describe('Spielstand', () => {
     delete old.players.p1.lift;
     const { p1 } = deserialize(JSON.stringify(old)).players;
     expect([p1.training, p1.lift, p1.bricks]).toEqual([{ level: 0, xp: 0 }, null, 2]);
+  });
+
+  it('stellt in Version 5 die feste Hantelbank dazu, auch wenn ihr Platz verbaut ist', () => {
+    for (const blocked of [false, true]) {
+      const a = newGame();
+      a.machines = a.machines.filter((m) => m.kind !== 'bench');
+      a.machines.push(newMachine(a.nextId++, 'bench', 6, 20, 0, 75));
+      if (blocked) add(a, 'crate', BENCH_SPOT.x, BENCH_SPOT.z);
+      const g = deserialize(JSON.stringify({ ...JSON.parse(serialize(a)), version: 5 }));
+      const benches = g.machines.filter((m) => m.kind === 'bench'), fixed = benches[1];
+      expect(benches.map((m) => m.paid)).toEqual([75, 0]);
+      expect(fixed.x === BENCH_SPOT.x && fixed.z === BENCH_SPOT.z).toBe(!blocked);
+      for (const m of g.machines) {
+        if (m !== fixed) expect(Math.hypot(m.x - fixed.x, m.z - fixed.z)).toBeGreaterThanOrEqual(FOOTPRINT[m.kind] + FOOTPRINT.bench);
+      }
+      expect(new Set(g.machines.map((m) => m.id)).size).toBe(g.machines.length);
+      expect(deserialize(serialize(g)).machines.length).toBe(g.machines.length);
+    }
+  });
+
+  it('rückt in Version 6 die feste Hantelbank auf die andere Seite', () => {
+    const a = newGame(), bench = a.machines.find((m) => m.kind === 'bench')!;
+    bench.x = -5.8;
+    const g = deserialize(JSON.stringify({ ...JSON.parse(serialize(a)), version: 6 }));
+    expect(g.machines.filter((m) => m.kind === 'bench').map((m) => [m.id, m.x, m.z])).toEqual([[bench.id, BENCH_SPOT.x, BENCH_SPOT.z]]);
+    expect(g.nextId).toBe(a.nextId);
   });
 
   it('ist nach Speichern und Laden derselbe und läuft gleich weiter', () => {

@@ -33,7 +33,7 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 | Wasserrad, Tretrad, Kurbel, Wellen mit Drehzahl und Belastung | gleich | Fabrik |
 | Schwimmbagger, Schlammrad | Lehmbagger, Schöpfwerk | Fabrik |
 | Trebuchet, Katapult, Taubenschlag, Spielerschleuder | gleich, Störche statt Tauben | Chaos |
-| Trommel, Peitsche, Horn, Katze | Trommel, Horn, Ziege, die Ziegel klaut | Chaos |
+| Trommel, Peitsche, Horn, Katze | Trommel, Gong, Horn und Ziege. Eine Peitsche gibt es bei uns nicht. Dass die Ziege Ziegel klaut, kommt noch (Issue 14) | Chaos |
 | Polieren, Glasieren, Vergolden | Brennen, blau Glasieren (Ischtar-Tor), Vergolden | Veredelung |
 | Goldwäsche mit Sieb und Wiege, Schmelztiegel, Blasebalg | gleich | Veredelung |
 | Schreiberbank, Druckerpresse | Keilschrift: Ziegel selbst beschriften, Rollsiegel als Presse | Veredelung |
@@ -84,7 +84,7 @@ Die Terrasse ist nur begehbar, wenn die Schichten darunter fertig sind. Die Trep
 
 ## Startwerte
 
-Die Werte stehen in `src/data/balance.ts`, nur dort. Hier steht, was sie bewirken sollen und was wir dazu gemessen haben.
+Die Werte stehen in `src/data/balance.ts` und `src/data/buildings.ts`, nur dort. Hier steht, was sie bewirken sollen und was wir dazu gemessen haben.
 
 Zielgefühl: erster Kauf nach etwa 2 Minuten, erste Maschine nach etwa 5, erster Lehmling nach etwa 15. Der Turm soll in rund 4 Stunden fertig sein.
 
@@ -105,11 +105,26 @@ Echte Menschen spielen anders. Diese Zahlen ersetzen das Ausprobieren nicht.
 
 ### Förderbänder
 
-Ein Band ist eine Linie, die man mit gehaltener Maustaste zieht, auch im Laufen. Es kostet pro Meter. Am Anfang nimmt es Ziegel aus einer Kiste im Umkreis, am Ende füllt es eine Kiste oder bleibt offen. An offenen Enden bedienen sich Spieler und Lehmlinge. Auf der Wendeltreppe wächst das Band mit dem Turm mit, indem man es verlängert. Lehmlinge bleiben dann oben, solange dort Ziegel ankommen. Rot heißt Stau. Einmünden und Sortieren gibt es noch nicht (Issue 8).
+Ein Band ist eine Linie, die man mit gehaltener Maustaste zieht, auch im Laufen. Es kostet pro Meter. Am Anfang nimmt es Ziegel aus einer Kiste im Umkreis, am Ende füllt es eine Kiste oder bleibt offen. An offenen Enden bedienen sich Spieler und Lehmlinge. Auf der Wendeltreppe wächst das Band mit dem Turm mit, indem man es verlängert. Lehmlinge bleiben dann oben, solange dort Ziegel ankommen. Rot heißt Stau. Zum Zusammenführen, Verteilen, Sortieren und Stapeln stellt man einen Knoten zwischen zwei Bänder.
+
+### Gebäude
+
+Alle Gebäudearten sind in einer ersten Fassung im Spiel. Preise, Zeiten und Freischaltungen stehen in `src/data/buildings.ts`. Sie sind geschätzt und noch nicht in einem ganzen Durchlauf erprobt.
+
+- **Baumenü:** zehn Kategorien, dazu „Zuletzt“ und „Du selbst“ für die eigenen Upgrades. F springt in die Suche. Gebäude schalten sich mit der Zahl gesetzter Blöcke frei.
+- **Ziegelarten:** einfach, poliert, glasiert, golden, jede auch beschriftet. Bessere Ziegel zahlen mehr (×1, ×2, ×5, ×30, beschriftet noch einmal ×2), zählen in der Wertung mehr und sind am Turm zu sehen.
+- **Handarbeit:** An Schleifstein, Schreiberbank, Goldsieb, Schmelztiegel, Kurbel und Tretrad hält man die rechte Maustaste. Am Arbeitsposten übernimmt das ein Lehmling, ein Affe hilft ohne Lehmling.
+- **Antrieb:** Quellen, Wellen und Maschinen verbinden sich von allein, wenn sie nah genug stehen. Jede Quelle trägt eine bestimmte Belastung. Ein überlastetes Netz wird langsamer, bleibt aber nicht stehen.
+- **Der Weg nach oben:** Der Aufzug reicht bis Schicht 26, Katapult und Trebuchet je nach Abstand, die Störche überallhin. Neben einem Lager laden diese Maschinen selbst nach.
+- **Gold:** ein gemeinsamer Vorrat aller Spieler. Goldtruhen vergrößern ihn.
+- **Ausbau:** Viele Maschinen lassen sich mit U dreimal verbessern.
+- **Rundboot:** Es legt regelmäßig am Anleger an und bringt jedes Mal ein anderes Angebot.
+
+Bewusst einfacher als im Vorbild: Niemand ermüdet durch Hitze. Schatten, Tee, Wasser und Essen geben stattdessen Boni.
 
 ### Hantelbank
 
-Eine Nadel läuft über eine Leiste. Ein Klick im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt.
+Eine Bank steht von Anfang an fest neben den ersten Formen, rechts, wenn man vom Fluss zum Turm schaut. Sie kostet nichts, lässt sich nicht abreißen und ist nicht im Baumenü. Früher gekaufte Bänke bleiben stehen. Eine Nadel läuft über eine Leiste. Linksklick setzt den Spieler auf die Bank, Rechtsklick lässt ihn aufstehen. Die Leertaste im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Zwischen den Zügen gibt es keine Pause, das goldene Feld springt sofort weiter. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt. Laufband und Königliches Laufband funktionieren genauso und trainieren das Tempo.
 
 ## Name
 

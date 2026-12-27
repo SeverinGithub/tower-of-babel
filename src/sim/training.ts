@@ -1,5 +1,11 @@
 import { TRAINING } from '../data/balance';
+import { REST } from '../data/buildings';
+import { UPGRADE, type MachineKind } from '../data/balance';
 import type { Game, Lift, Player } from './state';
+
+/** Was ein Gerät trainiert: Kraft auf der Bank, Tempo auf dem Laufband. */
+export const statOf = (kind: MachineKind | undefined): 'training' | 'pace' | null =>
+  kind === 'bench' ? 'training' : kind === 'treadmill' || kind === 'royalMill' ? 'pace' : null;
 
 export type LiftQuality = 'perfect' | 'good' | 'miss';
 
@@ -30,38 +36,33 @@ export function liftQuality(l: Lift): LiftQuality {
 export function updateLift(p: Player, dt: number) {
   const l = p.lift;
   if (!l) return;
-  if (l.rest > 0) {
-    l.rest = Math.max(0, l.rest - dt);
-    if (l.rest === 0) l.target = targetFor(l.machineId, l.rep);
-    return;
-  }
+  l.rest = Math.max(0, l.rest - dt);
   l.pos += l.dir * needleSpeed(l.combo) * dt;
   if (l.pos > 1) { l.pos = 2 - l.pos; l.dir = -1; }
   if (l.pos < 0) { l.pos = -l.pos; l.dir = 1; }
 }
 
-/**
- * Ein Zug an der Hantel: verbucht Combo, XP und Stufe. `pos` ist die Nadel, wie der Spieler sie sah.
- * Übers Netz kann ein Zug etwas zu früh ankommen, deshalb die kleine Nachsicht bei der Pause.
- */
+/** Ein Zug an der Hantel: verbucht Combo, XP und Stufe. `pos` ist die Nadel, wie der Spieler sie sah. */
 export function lift(g: Game, p: Player, pos: number): boolean {
   const l = p.lift;
-  if (!l || l.rest > TRAINING.slack) return false;
-  l.target = targetFor(l.machineId, l.rep++);
+  if (!l) return false;
   l.pos = pos;
   const quality = liftQuality(l);
+  l.target = targetFor(l.machineId, ++l.rep);
   l.combo = quality === 'miss' ? 0 : l.combo + 1;
   l.last = quality;
   l.rest = quality === 'miss' ? TRAINING.missRest : TRAINING.rest;
-  const xp = Math.round(TRAINING.xp[quality] * comboFactor(l.combo));
+  const kind = g.machines.find((m) => m.id === l.machineId)?.kind, stat = statOf(kind) ?? 'training';
+  const xp = Math.round(TRAINING.xp[quality] * comboFactor(l.combo) * (1 + g.upgrades.gear * UPGRADE.gear)
+    * (kind === 'royalMill' ? REST.royalXp : 1) * (g.time < p.boost.lounger ? 1 + REST.lounger.xp : 1));
   g.events.push({ type: 'lift', quality, combo: l.combo, xp, by: p.id });
 
-  const s = p.training;
+  const s = p[stat];
   s.xp += xp;
   while (s.level < TRAINING.maxLevel && s.xp >= xpForNext(s.level)) {
     s.xp -= xpForNext(s.level);
     s.level++;
-    g.events.push({ type: 'strengthUp', level: s.level, by: p.id });
+    g.events.push({ type: 'strengthUp', level: s.level, by: p.id, stat });
   }
   if (s.level >= TRAINING.maxLevel) { s.xp = 0; p.lift = null; }
   return true;

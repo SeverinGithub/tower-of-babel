@@ -7,7 +7,6 @@
 .t-track .good { background: #a8682a; }
 .t-track .perfect { background: linear-gradient(var(--gold-hi), var(--gold) 40%, var(--gold-lo)); }
 .t-track .needle { top: -6px; bottom: -6px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--paper); box-shadow: 0 0 0 1.5px var(--line); }
-.t-track.resting .good, .t-track.resting .perfect { opacity: .45; }
 .t-box footer { display: flex; gap: 12px; align-items: center; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .t-box footer .bar { flex: 1; margin: 0; }
 .t-result { height: 40px; font: 800 28px/40px var(--numbers); color: var(--paper); -webkit-text-stroke: 5px rgb(71 42 22 / .9); paint-order: stroke fill; opacity: 0; }

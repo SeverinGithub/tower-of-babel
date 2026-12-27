@@ -1,15 +1,20 @@
 import * as THREE from 'three';
-import { CLAY, type MachineKind } from '../data/balance';
+import { CLAY, type BasicKind, type MachineKind } from '../data/balance';
+import { STATION_KINDS } from '../data/buildings';
+import { listKinds } from '../sim/stock';
 import type { Game, Golem, Machine } from '../sim/state';
 import { Barbell, benchBody } from './bench';
 import { BeltsView, beltPiece } from './belts-view';
+import { brickColor } from './brick-colors';
+import { stationModel } from './station-models';
+import { isStation, StationsView } from './stations-view';
 import { box, merge, tint } from './world';
 
 const WOOD = 0x9a6a3c, DARK = 0x6f4826, ROPE = 0xd8bd86, CLOTH = 0x2f6f8f;
 const cyl = (rt: number, rb: number, h: number, x: number, y: number, z: number, c: number, seg = 10) =>
   tint(new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y, z), c);
 
-function bodyGeometry(kind: MachineKind): THREE.BufferGeometry {
+function bodyGeometry(kind: BasicKind): THREE.BufferGeometry {
   switch (kind) {
     case 'mold': return merge([
       box(1.4, 0.08, 1.1, 0, 0.06, 0, DARK),
@@ -69,7 +74,8 @@ const bladeGeometry = () => merge([0, 1, 2, 3].map((i) =>
   tint(new THREE.SphereGeometry(0.5, 8, 6).scale(0.36, 1, 0.05).rotateY(0.45).translate(0, 0.52, 0).rotateZ((i * Math.PI) / 2), i % 2 ? 0x86b03f : 0x9cc452)));
 
 const HATS = [0x7b4bb0, 0x2f7fc1, 0x3f9b58, 0xc94f3d, 0xe0a02b, 0x2c9c98];
-const MAX_BRICKS = 2000, MAX_GOLEMS = 200;
+const WET = new THREE.Color(0x7d4a2e);
+const MAX_BRICKS = 4000, MAX_GOLEMS = 200;
 
 interface View {
   root: THREE.Group;
@@ -78,10 +84,16 @@ interface View {
   barbell?: Barbell;
 }
 
+/** Wer schiebt, bestimmt die Höhe. Abgestellt steht der Karren auf der obersten Fläche. */
+function riderHeight(g: Game, id: number) {
+  return Object.values(g.players).find((p) => p.ride === id)?.y ?? 1000;
+}
+
 /** Zeichnet Maschinen, lose Ziegel und Lehmlinge. */
 export class MachinesView {
   readonly group = new THREE.Group();
   readonly belts = new BeltsView();
+  readonly stations: StationsView;
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly geometries = new Map<MachineKind, THREE.BufferGeometry>();
   private readonly views = new Map<number, View>();
@@ -96,8 +108,10 @@ export class MachinesView {
   private readonly dry = new THREE.Color(0xcf9a66);
 
   constructor() {
-    this.group.add(this.belts.group);
-    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench'] as const) this.geometries.set(k, bodyGeometry(k));
+    this.stations = new StationsView(this.material);
+    this.group.add(this.belts.group, this.stations.group);
+    for (const k of STATION_KINDS) this.geometries.set(k, stationModel(k));
+    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'belt'] as const) this.geometries.set(k, bodyGeometry(k));
     this.golems = new THREE.InstancedMesh(this.geometries.get('golem')!, this.material, MAX_GOLEMS);
     for (const m of [this.bricks, this.golems, this.hats]) {
       m.castShadow = m.receiveShadow = true;
@@ -105,8 +119,7 @@ export class MachinesView {
       m.count = 0;
       this.group.add(m);
     }
-    const c = new THREE.Color();
-    for (let i = 0; i < MAX_BRICKS; i++) this.bricks.setColorAt(i, c.setHSL(0.07, 0.58, 0.48 + ((i * 7) % 5) * 0.02));
+    for (let i = 0; i < MAX_BRICKS; i++) this.bricks.setColorAt(i, WET);
   }
 
   geometry(kind: MachineKind) { return this.geometries.get(kind)!; }
@@ -134,20 +147,23 @@ export class MachinesView {
       view.barbell = new Barbell(this.material);
       root.add(view.barbell.root);
     }
+    if (isStation(m)) this.stations.create(m, root);
     this.group.add(root);
     this.views.set(m.id, view);
     return view;
   }
 
-  private brick(x: number, y: number, z: number, rot: number) {
+  /** Loser Ziegel. Art -1 ist ein Klumpen nasser Lehm. */
+  private readonly brick = (x: number, y: number, z: number, rot: number, kind = 0) => {
     if (this.bricks.count >= MAX_BRICKS) return;
     const { o } = this;
     o.position.set(x, y, z);
     o.rotation.set(0, rot, 0);
     o.scale.setScalar(1);
     o.updateMatrix();
+    this.bricks.setColorAt(this.bricks.count, kind < 0 ? WET : brickColor(kind, this.bricks.count));
     this.bricks.setMatrixAt(this.bricks.count++, o.matrix);
-  }
+  };
 
   update(g: Game, dt: number, time: number) {
     this.bricks.count = this.golems.count = this.hats.count = 0;
@@ -175,10 +191,15 @@ export class MachinesView {
       } else if (m.kind === 'bench') {
         const user = Object.values(g.players).find((p) => p.lift?.machineId === m.id);
         v.barbell!.update(user?.lift ?? null, time);
+      } else if (isStation(m)) {
+        const moves = m.kind === 'cart' || m.kind === 'litter', y = moves ? g.tower.ground(m.x, m.z, riderHeight(g, m.id), 1) : 0;
+        if (moves) { v.root.position.set(m.x, y, m.z); v.root.rotation.y = m.rot; }
+        this.stations.update(g, m, y, dt, this.brick);
       } else if (m.kind === 'crate') {
+        const kinds = listKinds(m, m.bricks);
         for (let i = 0; i < m.bricks; i++) {
           const x = (i % 3) - 1, z = (Math.floor(i / 3) % 3) - 1;
-          this.brick(m.x + x * 0.44, 0.27 + Math.floor(i / 9) * 0.27, m.z + z * 0.44, 0);
+          this.brick(m.x + x * 0.44, 0.27 + Math.floor(i / 9) * 0.27, m.z + z * 0.44, 0, kinds[i]);
         }
       }
     }
@@ -186,10 +207,17 @@ export class MachinesView {
       if (alive.has(id)) continue;
       this.group.remove(v.root);
       v.clay?.material.dispose();
+      this.stations.remove(id);
       this.views.delete(id);
     }
     for (const id of this.golemY.keys()) if (!alive.has(id)) this.golemY.delete(id);
+    this.stations.updateLinks(g, dt);
     for (const m of [this.bricks, this.golems, this.hats]) m.instanceMatrix.needsUpdate = true;
+    this.bricks.instanceMatrix.clearUpdateRanges();
+    this.bricks.instanceMatrix.addUpdateRange(0, this.bricks.count * 16);
+    this.bricks.instanceColor!.clearUpdateRanges();
+    this.bricks.instanceColor!.addUpdateRange(0, this.bricks.count * 3);
+    this.bricks.instanceColor!.needsUpdate = true;
   }
 
   private drawGolem(g: Game, m: Golem, dt: number, time: number) {
@@ -215,6 +243,6 @@ export class MachinesView {
     this.hats.setMatrixAt(i, o.matrix);
     this.hats.setColorAt(i, new THREE.Color(HATS[m.id % HATS.length]));
     if (this.hats.instanceColor) this.hats.instanceColor.needsUpdate = true;
-    for (let k = 0; k < m.bricks; k++) this.brick(m.x, y + hop + 1.3 + k * 0.27, m.z, m.rot + Math.sin(phase * 0.5 + k) * 0.05);
+    listKinds(m, m.bricks).forEach((kind, k) => this.brick(m.x, y + hop + 1.3 + k * 0.27, m.z, m.rot + Math.sin(phase * 0.5 + k) * 0.05, kind));
   }
 }
