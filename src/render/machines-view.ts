@@ -1,23 +1,53 @@
 import * as THREE from 'three';
-import { CLAY, type MachineKind } from '../data/balance';
+import { CLAY, MOLD, type MachineKind } from '../data/balance';
 import type { Game, Golem, Machine } from '../sim/state';
 import { Barbell, benchBody } from './bench';
+import { TreadmillParts, treadmillBody } from './treadmill';
 import { BeltsView, beltPiece } from './belts-view';
 import { box, merge, tint } from './world';
 
-const WOOD = 0x9a6a3c, DARK = 0x6f4826, ROPE = 0xd8bd86, CLOTH = 0x2f6f8f;
+const WOOD = 0x9a6a3c, DARK = 0x6f4826, ROPE = 0xd8bd86, BRONZE = 0xb9853f, CLOTH = 0x2f6f8f;
 const cyl = (rt: number, rb: number, h: number, x: number, y: number, z: number, c: number, seg = 10) =>
   tint(new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y, z), c);
 
+/** Holzrahmen für genau einen Ziegel: Bretter mit Maserung, verzapfte Ecken mit Bronzewinkeln, Seilgriffe. */
+function moldBody() {
+  const W = MOLD.width, D = MOLD.depth, T = 0.13, H = 0.44, LIGHT = 0xb58350, GRAIN = 0x835731;
+  const p: THREE.BufferGeometry[] = [];
+  // Kufen und Bodenbretter
+  for (const x of [-0.5, 0.5]) p.push(box(0.16, 0.08, D + 0.06, x, 0.04, 0, DARK));
+  for (let i = 0; i < 4; i++) p.push(box(W - 0.1, 0.05, (D - 0.14) / 4 - 0.015, 0, 0.105, (i - 1.5) * ((D - 0.14) / 4), i % 2 ? WOOD : GRAIN));
+  const y = 0.1 + H / 2;
+  for (const s of [-1, 1]) {
+    // Lange Seite: zwei Bretter übereinander, oben eine helle, abgegriffene Kante
+    const z = s * (D / 2 - T / 2);
+    p.push(box(W - 0.04, H / 2 - 0.01, T, 0, y - H / 4, z, GRAIN), box(W - 0.04, H / 2 - 0.01, T, 0, y + H / 4, z, WOOD));
+    p.push(box(W - 0.3, 0.025, T + 0.02, 0, 0.1 + H, z, LIGHT));
+    for (const [x, dy, w] of [[-0.25, 0.14, 0.5], [0.3, 0.08, 0.36], [0.12, -0.1, 0.6], [-0.38, -0.15, 0.24]]) {
+      p.push(box(w, 0.014, 0.01, x, y + dy, s * (D / 2 + 0.002), DARK));
+    }
+    // Kurze Seite mit Seilgriff
+    const x = s * (W / 2 - T / 2);
+    p.push(box(T, H / 2 - 0.01, D - 2 * T, x, y - H / 4, 0, GRAIN), box(T, H / 2 - 0.01, D - 2 * T, x, y + H / 4, 0, WOOD));
+    p.push(box(T + 0.02, 0.025, D - 0.32, x, 0.1 + H, 0, LIGHT));
+    p.push(tint(new THREE.TorusGeometry(0.15, 0.028, 6, 12, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2).translate(s * (W / 2 + 0.03), y + 0.1, 0), ROPE));
+    for (const k of [-0.15, 0.15]) p.push(tint(new THREE.SphereGeometry(0.045, 8, 6).translate(s * (W / 2 + 0.02), y + 0.11, k), ROPE));
+    // Eckpfosten, Bronzewinkel und Holznägel
+    for (const e of [-1, 1]) {
+      const cx = s * (W / 2 - 0.07), cz = e * (D / 2 - 0.07);
+      p.push(box(0.17, H + 0.07, 0.17, cx, 0.1 + (H + 0.07) / 2, cz, DARK), box(0.12, 0.03, 0.12, cx, 0.1 + H + 0.08, cz, LIGHT));
+      for (const h of [-0.12, 0.12]) {
+        p.push(box(0.3, 0.06, 0.02, s * (W / 2 - 0.13), y + h, e * (D / 2 + 0.02), BRONZE), box(0.02, 0.06, 0.3, s * (W / 2 + 0.02), y + h, e * (D / 2 - 0.13), BRONZE));
+        p.push(tint(new THREE.SphereGeometry(0.022, 6, 5).translate(s * (W / 2 - 0.23), y + h, e * (D / 2 + 0.032)), LIGHT));
+      }
+    }
+  }
+  return merge(p);
+}
+
 function bodyGeometry(kind: MachineKind): THREE.BufferGeometry {
   switch (kind) {
-    case 'mold': return merge([
-      box(1.4, 0.08, 1.1, 0, 0.06, 0, DARK),
-      box(1.4, 0.36, 0.1, 0, 0.24, 0.5, WOOD), box(1.4, 0.36, 0.1, 0, 0.24, -0.5, WOOD),
-      box(0.1, 0.36, 0.92, 0.65, 0.24, 0, WOOD), box(0.1, 0.36, 0.92, -0.65, 0.24, 0, WOOD),
-      box(0.05, 0.3, 0.9, 0.21, 0.22, 0, DARK), box(0.05, 0.3, 0.9, -0.21, 0.22, 0, DARK),
-      box(0.14, 0.06, 0.3, 0.76, 0.32, 0, ROPE), box(0.14, 0.06, 0.3, -0.76, 0.32, 0, ROPE),
-    ]);
+    case 'mold': return moldBody();
     case 'fan': return merge([
       cyl(0.09, 0.13, 1.9, 0, 0.95, 0, WOOD), box(0.8, 0.1, 0.16, 0, 0.05, 0, DARK), box(0.16, 0.1, 0.8, 0, 0.05, 0, DARK),
       tint(new THREE.CylinderGeometry(0.1, 0.1, 0.3, 8).rotateX(Math.PI / 2).translate(0, 1.9, 0.08), DARK),
@@ -41,6 +71,7 @@ function bodyGeometry(kind: MachineKind): THREE.BufferGeometry {
       return merge(p);
     }
     case 'bench': return benchBody();
+    case 'treadmill': return treadmillBody();
     case 'belt': return beltPiece();
     case 'golem': return golemBody();
   }
@@ -76,6 +107,7 @@ interface View {
   clay?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   blade?: THREE.Mesh;
   barbell?: Barbell;
+  treadmill?: TreadmillParts;
 }
 
 /** Zeichnet Maschinen, lose Ziegel und Lehmlinge. */
@@ -85,7 +117,7 @@ export class MachinesView {
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly geometries = new Map<MachineKind, THREE.BufferGeometry>();
   private readonly views = new Map<number, View>();
-  private readonly clayGeo = new THREE.BoxGeometry(1.2, 0.26, 0.9);
+  private readonly clayGeo = new THREE.BoxGeometry(MOLD.width - 0.26, 0.34, MOLD.depth - 0.26);
   private readonly bladeGeo = bladeGeometry();
   private readonly bricks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.26, 0.4), new THREE.MeshLambertMaterial(), MAX_BRICKS);
   private readonly golems: THREE.InstancedMesh;
@@ -97,7 +129,7 @@ export class MachinesView {
 
   constructor() {
     this.group.add(this.belts.group);
-    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench'] as const) this.geometries.set(k, bodyGeometry(k));
+    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'treadmill'] as const) this.geometries.set(k, bodyGeometry(k));
     this.golems = new THREE.InstancedMesh(this.geometries.get('golem')!, this.material, MAX_GOLEMS);
     for (const m of [this.bricks, this.golems, this.hats]) {
       m.castShadow = m.receiveShadow = true;
@@ -134,6 +166,10 @@ export class MachinesView {
       view.barbell = new Barbell(this.material);
       root.add(view.barbell.root);
     }
+    if (m.kind === 'treadmill') {
+      view.treadmill = new TreadmillParts(this.material);
+      root.add(view.treadmill.root);
+    }
     this.group.add(root);
     this.views.set(m.id, view);
     return view;
@@ -159,22 +195,23 @@ export class MachinesView {
       const v = this.views.get(m.id) ?? this.create(m);
       if (m.kind === 'mold') {
         const clay = v.clay!;
-        clay.visible = m.clay > 0;
-        if (m.clay > 0) {
-          const f = m.clay / CLAY.perMold;
-          clay.scale.y = f;
-          clay.position.y = 0.1 + 0.13 * f;
-          clay.material.color.lerpColors(this.wet, this.dry, m.dry);
-        }
-        for (let i = 0; i < m.bricks; i++) {
-          const x = (i - 1) * 0.43;
-          this.brick(m.x + Math.cos(m.rot) * x, 0.32, m.z - Math.sin(m.rot) * x, m.rot);
+        const ready = m.bricks > 0, f = ready ? 1 : m.clay / CLAY.perMold;
+        clay.visible = f > 0;
+        if (f > 0) {
+          // Der fertige Ziegel ist geschrumpft und löst sich vom Rahmen
+          const s = ready ? 0.92 : 1;
+          clay.scale.set(s, f, s);
+          clay.position.y = 0.13 + 0.17 * f;
+          clay.material.color.lerpColors(this.wet, this.dry, ready ? 1 : m.dry);
         }
       } else if (m.kind === 'fan') {
         v.blade!.rotation.z = time * 7;
       } else if (m.kind === 'bench') {
         const user = Object.values(g.players).find((p) => p.lift?.machineId === m.id);
         v.barbell!.update(user?.lift ?? null, time);
+      } else if (m.kind === 'treadmill') {
+        const user = Object.values(g.players).find((p) => p.run?.machineId === m.id);
+        v.treadmill!.update(user?.run ?? null, dt);
       } else if (m.kind === 'crate') {
         for (let i = 0; i < m.bricks; i++) {
           const x = (i % 3) - 1, z = (Math.floor(i / 3) % 3) - 1;

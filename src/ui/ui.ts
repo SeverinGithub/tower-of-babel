@@ -1,6 +1,6 @@
 import './style.css';
 import { blockValue, type ItemKind, type MachineKind } from '../data/balance';
-import { items, num, t } from '../i18n/de';
+import { items, num, t, weight } from '../i18n/de';
 import { BLOCK_HEIGHT } from '../sim/blueprint';
 import { carryLimit, clayLimit, owned, price } from '../sim/commands';
 import type { Game, Player } from '../sim/state';
@@ -113,7 +113,7 @@ export class Ui {
     }
     this.set(this.rate, `${g.recent.length} ${t.perMinute}`);
     this.set(this.carry, p.bricks > 0 || p.clay === 0
-      ? `${t.carrying}: ${p.bricks} / ${carryLimit(g, p)}` : `${t.clay}: ${p.clay} / ${clayLimit(g)}`);
+      ? `${t.carrying}: ${p.bricks} / ${carryLimit(g, p)}` : `${t.clay}: ${weight(p.clay)} / ${weight(clayLimit(g))}`);
 
     const [action, info, bar] = [...this.prompt.children] as HTMLElement[];
     this.set(action, tool ? tool.action : buildMode ? `${items[buildMode].name}: ${t.actions.build}` : aim?.action ?? '');
@@ -123,7 +123,7 @@ export class Ui {
     this.cross.classList.toggle('on', !!aim?.command || !!aim?.canBlow);
 
     const hint = this.currentHint(g, p);
-    this.hint.hidden = !hint || buildMode !== null || p.lift !== null;
+    this.hint.hidden = !hint || buildMode !== null || p.lift !== null || p.run !== null;
     if (hint) this.set(this.hint, hint);
     if (this.cards.length) this.refreshShop(g);
   }

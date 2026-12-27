@@ -1,4 +1,4 @@
-import { BELT, CLAY, CRATE, FOOTPRINT, PLAYER, PRICES, REFUND, TRAINING, WORLD } from '../data/balance';
+import { BELT, CLAY, CRATE, FOOTPRINT, MOLD, PLAYER, PRICES, REFUND, TRAINING, TREADMILL, WORLD } from '../data/balance';
 import { beltLength, bricksBetween, jamStart, nearestPiece } from '../sim/belts';
 import { BLOCK_HEIGHT, towerDistance } from '../sim/blueprint';
 import { carryLimit, clayLimit, isFixed, type Command } from '../sim/commands';
@@ -38,7 +38,17 @@ function machineAt(g: Game, eye: Vec, dir: Vec): { m: Machine; piece: number } |
       }
       continue;
     }
-    const y = m.kind === 'golem' ? g.tower.surface(m.x, m.z) + 0.6 : m.kind === 'hopper' ? 1.4 : m.kind === 'fan' ? 1.2 : m.kind === 'bench' ? 0.7 : 0.35;
+    if (m.kind === 'mold') {
+      // Formen stehen dicht an dicht: Es zählt der Rahmen, auf den man wirklich schaut
+      const hit = onPlane(eye, dir, 0.3, bestT);
+      if (!hit) continue;
+      const dx = hit.x - m.x, dz = hit.z - m.z, c = Math.cos(m.rot), s = Math.sin(m.rot);
+      if (Math.abs(dx * c - dz * s) > MOLD.width / 2 + 0.15 || Math.abs(dx * s + dz * c) > MOLD.depth / 2 + 0.15) continue;
+      best = { m, piece: 0 };
+      bestT = (0.3 - eye.y) / dir.y;
+      continue;
+    }
+    const y = m.kind === 'golem' ? g.tower.surface(m.x, m.z) + 0.6 : m.kind === 'hopper' ? 1.4 : m.kind === 'fan' ? 1.2 : m.kind === 'bench' || m.kind === 'treadmill' ? 0.7 : 0.35;
     const r = FOOTPRINT[m.kind] + (m.kind === 'golem' ? 0 : 0.15);
     const ox = m.x - eye.x, oy = y - eye.y, oz = m.z - eye.z;
     const along = ox * dir.x + oy * dir.y + oz * dir.z;
@@ -95,6 +105,15 @@ export function computeAim(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
       else {
         aim.info = t.training.info(level, TRAINING.maxLevel);
         aim.action = t.actions.train;
+        aim.command = { type: 'startTraining', playerId, machineId: m.id };
+      }
+    }
+    else if (m.kind === 'treadmill') {
+      const { level } = p.tempo;
+      if (level >= TREADMILL.maxLevel) aim.info = t.treadmill.max;
+      else {
+        aim.info = t.treadmill.info(level, TREADMILL.maxLevel);
+        aim.action = t.actions.run;
         aim.command = { type: 'startTraining', playerId, machineId: m.id };
       }
     }

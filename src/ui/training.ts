@@ -67,8 +67,9 @@ export class TrainingPanel {
     this.replay(e, 'show');
   }
 
-  levelUp(level: number, bricks: number) {
-    this.cheer.innerHTML = `<b>${t.training.levelUp}</b><span>${t.training.levelUpText(level, bricks)}</span>`;
+  /** Jubel bei einer neuen Stufe, auch vom Laufband. */
+  levelUp(title: string, text: string) {
+    this.cheer.innerHTML = `<b>${title}</b><span>${text}</span>`;
     this.replay(this.cheer, 'show');
   }
 }

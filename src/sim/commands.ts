@@ -1,11 +1,12 @@
 import {
-  BELT, blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, WORLD,
+  BELT, blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, TREADMILL, WORLD,
   type ItemKind, type MachineKind, type UpgradeKind,
 } from '../data/balance';
 import { beltCost, cutBelt, nearestPiece, planBelt, takeFromBelt } from './belts';
 import { BLOCK_HEIGHT, towerDistance } from './blueprint';
 import { newMachine, random, type Belt, type Game, type Machine, type Player } from './state';
 import { lift, newLift } from './training';
+import { newRun, stride } from './treadmill';
 
 export type Command =
   | { type: 'scoop'; playerId: string }
@@ -19,6 +20,7 @@ export type Command =
   | { type: 'cutBelt'; playerId: string; machineId: number; at: number }
   | { type: 'startTraining'; playerId: string; machineId: number }
   | { type: 'lift'; playerId: string; pos: number }
+  | { type: 'stride'; playerId: string; speed: number }
   | { type: 'stopTraining'; playerId: string }
   | { type: 'remove'; playerId: string; machineId: number };
 
@@ -31,8 +33,8 @@ export function owned(g: Game, kind: ItemKind) {
   return g.machines.filter((m) => m.kind === kind && m.paid > 0).length;
 }
 
-/** Die Hantelbank vom Start gehört zum Platz. Früher gekaufte lassen sich weiter abreißen. */
-export const isFixed = (m: Machine) => m.kind === 'bench' && m.paid === 0;
+/** Hantelbank und Laufband vom Start gehören zum Platz. Früher gekaufte Bänke lassen sich weiter abreißen. */
+export const isFixed = (m: Machine) => (m.kind === 'bench' || m.kind === 'treadmill') && m.paid === 0;
 
 export function price(g: Game, kind: ItemKind): number | null {
   const p = PRICES[kind];
@@ -104,7 +106,7 @@ export function execute(g: Game, c: Command): boolean {
   switch (c.type) {
     case 'scoop': {
       if (!atClay(p.z + PLAYER.reach) || p.bricks > 0 || p.clay >= clayLimit(g)) return false;
-      p.clay = Math.min(clayLimit(g), p.clay + (g.upgrades.bowl ? CLAY.bigScoop : 1));
+      p.clay = Math.min(clayLimit(g), p.clay + (g.upgrades.bowl ? CLAY.bigScoop : CLAY.scoop));
       g.stats.scoops++;
       g.events.push({ type: 'scoop', x: p.x - Math.sin(p.yaw), z: p.z - Math.cos(p.yaw) * 1.2, by: p.id });
       return true;
@@ -207,16 +209,18 @@ export function execute(g: Game, c: Command): boolean {
       return true;
     }
     case 'startTraining': {
-      if (machine?.kind !== 'bench' || p.lift || p.training.level >= TRAINING.maxLevel) return false;
-      if (Object.values(g.players).some((o) => o.lift?.machineId === machine.id)) return false;
+      if ((machine?.kind !== 'bench' && machine?.kind !== 'treadmill') || p.lift || p.run) return false;
+      if (machine.kind === 'bench' ? p.training.level >= TRAINING.maxLevel : p.tempo.level >= TREADMILL.maxLevel) return false;
+      if (Object.values(g.players).some((o) => (o.lift ?? o.run)?.machineId === machine.id)) return false;
       p.blowing = null;
-      p.lift = newLift(machine.id);
+      if (machine.kind === 'bench') p.lift = newLift(machine.id); else p.run = newRun(machine.id);
       return true;
     }
     case 'lift': return lift(g, p, c.pos);
+    case 'stride': return stride(g, p, c.speed);
     case 'stopTraining': {
-      if (!p.lift) return false;
-      p.lift = null;
+      if (!p.lift && !p.run) return false;
+      p.lift = p.run = null;
       return true;
     }
     case 'remove': {

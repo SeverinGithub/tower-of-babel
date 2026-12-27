@@ -47,7 +47,7 @@ export function step(g: Game, dt = TICK) {
       if (m.timer < HOPPER.interval) continue;
       m.timer = 0;
       const mold = molds.find((o) => o.bricks === 0 && o.clay < CLAY.perMold && dist(m, o) <= HOPPER.radius);
-      if (mold) mold.clay++;
+      if (mold) mold.clay = CLAY.perMold;
     } else if (m.kind === 'crate') {
       m.timer += dt;
       if (m.timer < CRATE.interval) continue;

@@ -67,7 +67,7 @@ export class GuestSession {
   run(cmd: Command) {
     if (cmd.type === 'blow') this.player.blowing = cmd.machineId;
     // Das Training läuft sofort hier, sonst käme die Nadel der Verzögerung hinterher
-    if (cmd.type === 'startTraining' || cmd.type === 'lift' || cmd.type === 'stopTraining') {
+    if (cmd.type === 'startTraining' || cmd.type === 'lift' || cmd.type === 'stride' || cmd.type === 'stopTraining') {
       if (!execute(this.game, cmd)) return false;
       if (cmd.type === 'startTraining') this.liftSince = Date.now();
     }
@@ -87,15 +87,19 @@ export class GuestSession {
     g.recent = new Array<number>(s.rate).fill(s.time);
 
     const online = new Set<string>();
-    for (const [id, name, [x, y, z, yaw, pitch], clay, bricks, training, lift] of s.players) {
+    for (const [id, name, [x, y, z, yaw, pitch], clay, bricks, training, lift, tempo, run] of s.players) {
       online.add(id);
       this.names.set(id, name);
       const p = (g.players[id] ??= newPlayer(id));
       Object.assign(p, { clay, bricks });
-      if (p !== player) Object.assign(p, { x, y, z, yaw, pitch, training, lift });
-      // Der Host hat abgelehnt, etwa weil jemand schneller auf der Bank war
-      else if (player.lift && !lift && Date.now() - this.liftSince > 1500) player.lift = null;
+      if (p !== player) Object.assign(p, { x, y, z, yaw, pitch, training, lift, tempo, run });
+      // Der Host hat abgelehnt, etwa weil jemand schneller auf dem Gerät war
+      else if (Date.now() - this.liftSince > 1500) {
+        if (!lift) player.lift = null;
+        if (!run) player.run = null;
+      }
       if (p === player && !player.lift) p.training = training;
+      if (p === player && !player.run) p.tempo = tempo;
     }
     for (const id of Object.keys(g.players)) {
       if (online.has(id) || id === player.id) continue;
@@ -123,8 +127,8 @@ export class GuestSession {
         if (g.tower.placed[e.blockId]) continue;
         g.tower.place(e.blockId);
       }
-      // Eigene Züge sind hier schon gewertet
-      if ((e.type === 'lift' || e.type === 'strengthUp') && e.by === player.id) continue;
+      // Eigene Züge und Schritte sind hier schon gewertet
+      if ((e.type === 'lift' || e.type === 'strengthUp' || e.type === 'stride' || e.type === 'tempoUp') && e.by === player.id) continue;
       g.events.push(e);
     }
   }

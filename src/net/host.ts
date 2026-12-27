@@ -110,7 +110,7 @@ export class HostSession {
       t: 'state', time: g.time, shekel: g.shekel, upgrades: g.upgrades, star: g.star, stats: g.stats,
       finishedAt: g.finishedAt, rate: g.recent.length, machines, gone, events: this.events,
       players: Object.values(g.players).map((p) =>
-        [p.id, this.names.get(p.id) ?? '', [p.x, p.y, p.z, p.yaw, p.pitch] as Position, p.clay, p.bricks, p.training, p.lift]),
+        [p.id, this.names.get(p.id) ?? '', [p.x, p.y, p.z, p.yaw, p.pitch] as Position, p.clay, p.bricks, p.training, p.lift, p.tempo, p.run]),
     };
     this.events = [];
     for (const guest of this.guests.values()) guest.link.send(msg);

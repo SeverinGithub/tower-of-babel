@@ -1,0 +1,8 @@
+/* Tiefer als beim Hanteltraining, damit Griff und Hände zu sehen sind. */
+.training.treadmill { bottom: 18px; }
+.r-speed { font-size: 24px; }
+.treadmill .t-track .r-zone { left: var(--fast); right: 0; background: #a8682a; }
+.treadmill .t-track .r-fill { left: 0; background: linear-gradient(var(--gold-hi), var(--gold) 40%, var(--gold-lo)); }
+.treadmill .t-track .needle { left: var(--fast); }
+.r-call { display: flex; justify-content: space-between; margin-top: 10px; font: 700 17px/1.2 var(--numbers); }
+.treadmill .t-box p { margin-top: 4px; }

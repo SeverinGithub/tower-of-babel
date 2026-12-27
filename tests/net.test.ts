@@ -110,6 +110,27 @@ describe('Koop', () => {
     guest.leave();
   });
 
+  it('wertet das Laufband eines Gastes sofort und beim Host gleich', async () => {
+    const g = newGame(), host = new HostSession(g, 'p1', 'Host');
+    const mill = g.machines.find((m) => m.kind === 'treadmill')!;
+    const { guest } = await connect(host);
+    const p = guest.player;
+    Object.assign(p, { x: mill.x, z: mill.z - 2 });
+    expect(guest.run({ type: 'startTraining', playerId: 'p2', machineId: mill.id })).toBe(true);
+    for (let i = 0; i < 40; i++) guest.run({ type: 'stride', playerId: 'p2', speed: p.run!.speed });
+    await settle();
+    await run(g, host, 0.3, [guest]);
+    expect(p.tempo.level).toBe(1);
+    expect(g.players.p2.tempo).toEqual(p.tempo);
+    expect(guest.game.events.filter((e) => e.type === 'stride').length).toBe(40);
+    expect(parseCommand({ type: 'stride', speed: 999 }, 'p2')).toEqual({ type: 'stride', playerId: 'p2', speed: 8 });
+    expect(parseCommand({ type: 'stride', speed: 'x' }, 'p2')).toBe(null);
+    guest.run({ type: 'stopTraining', playerId: 'p2' });
+    await settle();
+    expect(g.players.p2.run).toBe(null);
+    guest.leave();
+  });
+
   it('zeigt dem Gast dieselben Bänder, auch beim Verlängern und Abschneiden', async () => {
     const g = newGame(), host = new HostSession(g, 'p1', 'Host');
     g.shekel = 1000;

@@ -1,4 +1,4 @@
-import { FOOTPRINT, PLAYER, WORLD } from '../data/balance';
+import { FOOTPRINT, PLAYER, TREADMILL, WORLD } from '../data/balance';
 import type { Game, Player } from './state';
 
 export interface MoveInput { forward: number; right: number; run: boolean; jump: boolean }
@@ -20,7 +20,7 @@ function groundAt(g: Game, x: number, z: number, y: number) {
 }
 
 export function movePlayer(g: Game, p: Player, input: MoveInput, dt: number) {
-  const speed = (input.run ? PLAYER.run : PLAYER.walk) * (1 + PLAYER.speedPerLevel * g.upgrades.speed);
+  const speed = (input.run ? PLAYER.run : PLAYER.walk) * (1 + PLAYER.speedPerLevel * g.upgrades.speed + TREADMILL.speedPerLevel * p.tempo.level);
   const len = Math.hypot(input.forward, input.right) || 1;
   const f = (input.forward / len) * speed * dt, r = (input.right / len) * speed * dt;
   const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);

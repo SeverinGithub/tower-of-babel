@@ -1,11 +1,12 @@
 // Alle Balancing-Zahlen. Preise in Schekel, Zeiten in Sekunden, Längen in Metern.
 
-export type MachineKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem' | 'bench' | 'belt';
+export type MachineKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem' | 'bench' | 'treadmill' | 'belt';
 export type UpgradeKind = 'strength' | 'speed' | 'bowl';
 export type ItemKind = MachineKind | UpgradeKind;
 
 export const PRICES: Record<ItemKind, { base: number; growth: number; max?: number }> = {
-  mold: { base: 15, growth: 1.15 },
+  /** Eine Form macht nur einen Ziegel, drei kosten etwa so viel wie früher eine mit drei Fächern. */
+  mold: { base: 5, growth: 1.048 },
   strength: { base: 25, growth: 1.5 },
   speed: { base: 30, growth: 1.6, max: 10 },
   bowl: { base: 40, growth: 1, max: 1 },
@@ -13,28 +14,40 @@ export const PRICES: Record<ItemKind, { base: number; growth: number; max?: numb
   crate: { base: 90, growth: 1.25 },
   hopper: { base: 130, growth: 1.3 },
   golem: { base: 160, growth: 1.1 },
-  /** Steht von Anfang an da und ist nicht zu kaufen. */
+  /** Stehen von Anfang an da und sind nicht zu kaufen. */
   bench: { base: 0, growth: 1, max: 0 },
+  treadmill: { base: 0, growth: 1, max: 0 },
   /** Pro Meter. */
   belt: { base: 3, growth: 1 },
 };
 
 export const REFUND = 0.5;
 
+/** Lehm in Gramm. */
 export const CLAY = {
-  perMold: 3,
-  bowlCapacity: 3,
-  /** Mit der größeren Schale: Lehm pro Schaufel und Fassungsvermögen. */
-  bigScoop: 3,
-  bigCapacity: 9,
+  /** So viel passt genau in eine Form und ergibt einen Ziegel. */
+  perMold: 600,
+  /** Der kleine Topf vom Anfang: Lehm pro Schaufel und Fassungsvermögen. */
+  scoop: 600,
+  bowlCapacity: 1200,
+  /** Dasselbe für den großen Eimer. */
+  bigScoop: 3000,
+  bigCapacity: 6000,
 };
 
-export const MOLD = { bricks: 3, dryTime: 16, blowFactor: 3 };
+export const MOLD = {
+  bricks: 1, dryTime: 16, blowFactor: 3,
+  /** Außenmaße des Rahmens. */
+  width: 1.5, depth: 1.16,
+  /** Die neun Formen, die von Anfang an dastehen. Der Abstand lässt den Spieler gerade noch durch. */
+  start: { xs: [-2.5, 0, 2.5], zs: [22, 24.5, 27] },
+};
 
 export const PLAYER = {
-  carry: 3,
-  walk: 4.6,
-  run: 7.4,
+  /** Bewusst schwach und langsam: Hantelbank und Laufband sollen sich von Anfang an lohnen. */
+  carry: 1,
+  walk: 3.2,
+  run: 5.2,
   speedPerLevel: 0.08,
   reach: 5.5,
   /** So weit nach oben oder unten lassen sich Blöcke setzen. */
@@ -48,9 +61,9 @@ export const PLAYER = {
   stepUp: 0.68,
 };
 
-export const FAN = { radius: 4, bonus: 1 };
-export const CRATE = { radius: 5, capacity: 60, interval: 0.5 };
-export const HOPPER = { radius: 4.5, interval: 0.5, minZ: 22 };
+export const FAN = { radius: 5.5, bonus: 1 };
+export const CRATE = { radius: 6, capacity: 60, interval: 0.5 };
+export const HOPPER = { radius: 7.5, interval: 0.5, minZ: 22 };
 export const GOLEM = { carry: 8, speed: 6, patience: 4, placeTime: 0.35 };
 
 export const BELT = {
@@ -83,7 +96,22 @@ export const TRAINING = {
   needle: 0.7, needlePerCombo: 0.04, maxNeedle: 1.5,
   factorPerCombo: 0.1, maxFactor: 2,
   /** So lange bewegt sich die Hantel nach einem Zug. Nur fürs Auge, der nächste Zug geht sofort. */
-  rest: 0.35, missRest: 0.5,
+  rest: 0.5, missRest: 0.6,
+} as const;
+
+/** Fester Platz des Laufbands, gleich neben der Hantelbank. */
+export const TREADMILL_SPOT = { x: 8, z: 25.9, rot: BENCH_SPOT.rot };
+
+/** Laufband. Geschwindigkeiten in Metern pro Sekunde. */
+export const TREADMILL = {
+  /** Jede Stufe macht so viel schneller, zusätzlich zum Kauf-Upgrade. */
+  maxLevel: 10, speedPerLevel: 0.1,
+  xpBase: 40, xpGrowth: 1.5,
+  /** Ab `fast` gibt jeder Schritt mehr XP. */
+  fast: 4, maxSpeed: 8,
+  xp: { slow: 1, fast: 2 },
+  /** Ein Tastendruck bringt `kick`, `drag` bremst. Sechsmal tippen pro Sekunde hält etwa 4 m/s. */
+  kick: 0.65, drag: 0.9,
 } as const;
 
 export const STAR = { every: 200, duration: 90, factor: 30 };
@@ -92,7 +120,7 @@ export const blockValue = (layer: number) => 4 + Math.floor(layer / 5);
 
 /** Platzbedarf auf dem Boden als Kreisradius. */
 export const FOOTPRINT: Record<MachineKind, number> = {
-  mold: 0.75, fan: 0.5, crate: 0.85, hopper: 0.95, golem: 0.4, bench: 1.15, belt: 0.35,
+  mold: 0.85, fan: 0.5, crate: 0.85, hopper: 0.95, golem: 0.4, bench: 1.15, treadmill: 1.2, belt: 0.35,
 };
 
 export const WORLD = {
