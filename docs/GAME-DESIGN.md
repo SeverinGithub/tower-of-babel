@@ -28,7 +28,7 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 | Hammer mit Blaupausen-Menü | gleich | Alpha |
 | Ventilator, Lehmtrichter, Ziegelkiste | Palmwedel-Fächer, Lehmtrichter, Ziegelkiste | Alpha |
 | Shabti mit Kraft, Tempo, Ausdauer, Geschick | Lehmlinge: kleine Golems, die du selbst aus Lehm formst | Alpha: einfacher Träger, später Werte und Berufe |
-| Fitnessgeräte für Kraft und Tempo | Trainingsplatz | Alpha: nur Kauf-Upgrades |
+| Fitnessgeräte für Kraft und Tempo | Hantelbank mit Minispiel für Kraft, Tempo weiter als Kauf-Upgrade | Alpha |
 | Förderbänder, Rampen, Sortierer, Trolley | gleich, dazu Aufzug an der Rampe | Fabrik |
 | Wasserrad, Tretrad, Kurbel, Wellen mit Drehzahl und Belastung | gleich | Fabrik |
 | Schwimmbagger, Schlammrad | Lehmbagger, Schöpfwerk | Fabrik |
@@ -102,6 +102,10 @@ Mit den aktuellen Werten braucht ein simulierter Spieler:
 Die Handarbeit ist dabei nur als Zeitmodell gerechnet, nicht Schritt für Schritt gespielt.
 
 Echte Menschen spielen anders. Diese Zahlen ersetzen das Ausprobieren nicht.
+
+### Hantelbank
+
+Eine Nadel läuft über eine Leiste. Ein Klick im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt.
 
 ## Name
 

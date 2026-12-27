@@ -8,6 +8,7 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
   fan: { name: 'Palmwedel-Fächer', text: 'Formen im Umkreis trocknen doppelt so schnell.' },
   crate: { name: 'Ziegelkiste', text: 'Sammelt fertige Ziegel aus Formen im Umkreis.' },
   hopper: { name: 'Lehmtrichter', text: 'Füllt Formen im Umkreis. Nur in Ufernähe.' },
+  bench: { name: 'Hantelbank', text: 'Trainiere hier Kraft. Jede Stufe trägt einen Ziegel mehr.' },
   golem: { name: 'Lehmling', text: 'Trägt Ziegel aus der Kiste auf den Turm.' },
 };
 
@@ -38,7 +39,7 @@ export const t = {
   shop: 'Baumenü', shopHint: 'Q schließt das Menü',
   upgrades: 'Du selbst', machines: 'Bauen', soldOut: 'Maximal', owned: (n: number) => `${n} vorhanden`,
   actions: {
-    scoop: 'Lehm schöpfen', fill: 'Form füllen', take: 'Ziegel nehmen', place: 'Ziegel setzen',
+    scoop: 'Lehm schöpfen', fill: 'Form füllen', take: 'Ziegel nehmen', place: 'Ziegel setzen', train: 'Trainieren',
     blow: 'Rechtsklick halten: trocken pusten', build: 'Klick: bauen · R: drehen · Rechtsklick: abbrechen',
   },
   info: {
@@ -48,6 +49,15 @@ export const t = {
     fan: 'Trocknet alles im Umkreis', hopper: 'Füllt Formen im Umkreis',
     remove: (n: number) => `X: abreißen (+${n})`, tooLow: 'Weiter oben geht es weiter: die Treppe hinauf',
     noSpot: 'Alle Plätze der Schicht sind belegt',
+  },
+  training: {
+    title: 'Hanteltraining', keys: '<kbd>Linksklick</kbd> wenn die Nadel im Gold ist · <kbd>Leertaste</kbd> ablegen',
+    combo: (n: number) => `Combo ×${n}`,
+    factor: (n: number) => `×${n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} XP`,
+    level: (level: number, xp: number, of: number) => `Kraft ${level} · ${xp} / ${of} XP`,
+    result: { perfect: 'Perfekt!', good: 'Gut!', miss: 'Daneben!' },
+    levelUp: 'Stärker!', levelUpText: (level: number, bricks: number) => `Stufe ${level} · du trägst jetzt ${bricks} Ziegel`,
+    info: (level: number, of: number) => `Kraft ${level} von ${of}`, max: 'Stärker geht es nicht',
   },
   hints: {
     scoop: 'Geh ans Lehmufer am Fluss und schöpfe Lehm. Linke Maustaste, dreimal.',

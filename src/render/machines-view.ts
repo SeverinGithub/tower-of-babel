@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CLAY, type MachineKind } from '../data/balance';
 import type { Game, Golem, Machine } from '../sim/state';
+import { Barbell, benchBody } from './bench';
 import { box, merge, tint } from './world';
 
 const WOOD = 0x9a6a3c, DARK = 0x6f4826, ROPE = 0xd8bd86, CLOTH = 0x2f6f8f;
@@ -38,6 +39,7 @@ function bodyGeometry(kind: MachineKind): THREE.BufferGeometry {
       for (const x of [-0.62, 0.62]) for (const z of [-0.62, 0.62]) p.push(box(0.12, 2.3, 0.12, x, 1.15, z, DARK));
       return merge(p);
     }
+    case 'bench': return benchBody();
     case 'golem': return golemBody();
   }
 }
@@ -67,12 +69,19 @@ const bladeGeometry = () => merge([0, 1, 2, 3].map((i) =>
 const HATS = [0x7b4bb0, 0x2f7fc1, 0x3f9b58, 0xc94f3d, 0xe0a02b, 0x2c9c98];
 const MAX_BRICKS = 2000, MAX_GOLEMS = 200;
 
+interface View {
+  root: THREE.Group;
+  clay?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  blade?: THREE.Mesh;
+  barbell?: Barbell;
+}
+
 /** Zeichnet Maschinen, lose Ziegel und Lehmlinge. */
 export class MachinesView {
   readonly group = new THREE.Group();
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly geometries = new Map<MachineKind, THREE.BufferGeometry>();
-  private readonly views = new Map<number, { root: THREE.Group; clay?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; blade?: THREE.Mesh }>();
+  private readonly views = new Map<number, View>();
   private readonly clayGeo = new THREE.BoxGeometry(1.2, 0.26, 0.9);
   private readonly bladeGeo = bladeGeometry();
   private readonly bricks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.26, 0.4), new THREE.MeshLambertMaterial(), MAX_BRICKS);
@@ -84,7 +93,7 @@ export class MachinesView {
   private readonly dry = new THREE.Color(0xcf9a66);
 
   constructor() {
-    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem'] as const) this.geometries.set(k, bodyGeometry(k));
+    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench'] as const) this.geometries.set(k, bodyGeometry(k));
     this.golems = new THREE.InstancedMesh(this.geometries.get('golem')!, this.material, MAX_GOLEMS);
     for (const m of [this.bricks, this.golems, this.hats]) {
       m.castShadow = m.receiveShadow = true;
@@ -105,7 +114,7 @@ export class MachinesView {
     root.add(body);
     root.position.set(m.x, 0, m.z);
     root.rotation.y = m.rot;
-    const view: { root: THREE.Group; clay?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; blade?: THREE.Mesh } = { root };
+    const view: View = { root };
     if (m.kind === 'mold') {
       view.clay = new THREE.Mesh(this.clayGeo, new THREE.MeshLambertMaterial());
       view.clay.receiveShadow = true;
@@ -116,6 +125,10 @@ export class MachinesView {
       view.blade.position.set(0, 1.9, 0.26);
       view.blade.castShadow = true;
       root.add(view.blade);
+    }
+    if (m.kind === 'bench') {
+      view.barbell = new Barbell(this.material);
+      root.add(view.barbell.root);
     }
     this.group.add(root);
     this.views.set(m.id, view);
@@ -154,6 +167,9 @@ export class MachinesView {
         }
       } else if (m.kind === 'fan') {
         v.blade!.rotation.z = time * 7;
+      } else if (m.kind === 'bench') {
+        const user = Object.values(g.players).find((p) => p.lift?.machineId === m.id);
+        v.barbell!.update(user?.lift ?? null, time);
       } else if (m.kind === 'crate') {
         for (let i = 0; i < m.bricks; i++) {
           const x = (i % 3) - 1, z = (Math.floor(i / 3) % 3) - 1;

@@ -1,6 +1,7 @@
 import { generateBlueprint, TOWER } from './blueprint';
 import { Tower } from './tower';
 import type { MachineKind, UpgradeKind } from '../data/balance';
+import type { LiftQuality } from './training';
 
 export interface Player {
   id: string;
@@ -12,6 +13,22 @@ export interface Player {
   bricks: number;
   /** Form, die gerade angepustet wird. */
   blowing: number | null;
+  /** Trainierte Kraft: Stufe und XP seit der letzten Stufe. */
+  training: { level: number; xp: number };
+  /** Läuft gerade ein Satz an der Hantelbank? */
+  lift: Lift | null;
+}
+
+export interface Lift {
+  machineId: number;
+  /** Nadel und Mitte des goldenen Felds, beide von 0 bis 1. */
+  pos: number; dir: number; target: number;
+  /** Nummer des Zugs auf dieser Bank. */
+  rep: number;
+  combo: number;
+  /** Restzeit der laufenden Wiederholung. */
+  rest: number;
+  last: LiftQuality | null;
 }
 
 interface MachineBase { id: number; x: number; z: number; rot: number; paid: number }
@@ -19,6 +36,7 @@ export interface Mold extends MachineBase { kind: 'mold'; clay: number; dry: num
 export interface Fan extends MachineBase { kind: 'fan' }
 export interface Crate extends MachineBase { kind: 'crate'; bricks: number; timer: number }
 export interface Hopper extends MachineBase { kind: 'hopper'; timer: number }
+export interface Bench extends MachineBase { kind: 'bench' }
 export type GolemPhase = 'fetch' | 'approach' | 'climb' | 'search' | 'deliver' | 'place' | 'return';
 export interface Golem extends MachineBase {
   kind: 'golem';
@@ -29,7 +47,7 @@ export interface Golem extends MachineBase {
   target: number | null;
   timer: number;
 }
-export type Machine = Mold | Fan | Crate | Hopper | Golem;
+export type Machine = Mold | Fan | Crate | Hopper | Golem | Bench;
 
 export interface Stats {
   scoops: number; filled: number; blown: number; taken: number;
@@ -44,6 +62,8 @@ export type GameEvent =
   | { type: 'place'; blockId: number; value: number; star: boolean; by: string }
   | { type: 'layer'; layer: number }
   | { type: 'star'; blockId: number }
+  | { type: 'lift'; quality: LiftQuality; combo: number; xp: number; by: string }
+  | { type: 'strengthUp'; level: number; by: string }
   | { type: 'finished' };
 
 export interface Game {
@@ -66,7 +86,7 @@ export interface Game {
 export function newPlayer(id: string): Player {
   return {
     id, x: 0, y: 0, z: 20, vy: 0, grounded: true, yaw: Math.PI, pitch: -0.12,
-    clay: 0, bricks: 0, blowing: null,
+    clay: 0, bricks: 0, blowing: null, training: { level: 0, xp: 0 }, lift: null,
   };
 }
 
@@ -76,6 +96,7 @@ export function newMachine(id: number, kind: MachineKind, x: number, z: number, 
     case 'mold': return { ...base, kind, clay: 0, dry: 0, bricks: 0 };
     case 'fan': return { ...base, kind };
     case 'crate': return { ...base, kind, bricks: 0, timer: 0 };
+    case 'bench': return { ...base, kind };
     case 'hopper': return { ...base, kind, timer: 0 };
     case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0 };
   }

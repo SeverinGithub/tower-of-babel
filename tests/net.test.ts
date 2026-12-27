@@ -5,6 +5,7 @@ import { cleanName, MAX_PLAYERS, parseCommand, parsePosition, PROTOCOL, type Lin
 import { execute, placeBlock } from '../src/sim/commands';
 import { newGame, newMachine, type Game } from '../src/sim/state';
 import { step, TICK } from '../src/sim/step';
+import { updateLift } from '../src/sim/training';
 
 /** Zwei verbundene Enden. Nachrichten kommen als Kopie an, wie übers Netz. */
 function pair(): [Link, Link] {
@@ -83,6 +84,30 @@ describe('Koop', () => {
     same(g, late.guest.game);
     same(g, guest.game);
     guest.leave(); late.guest.leave();
+  });
+
+  it('wertet das Hanteltraining eines Gastes sofort und beim Host gleich', async () => {
+    const g = newGame(), host = new HostSession(g, 'p1', 'Host');
+    g.machines.push(newMachine(g.nextId++, 'bench', 6, 20, 0, 75));
+    const machineId = g.machines.at(-1)!.id;
+    const { guest } = await connect(host);
+    const p = guest.player;
+    Object.assign(p, { x: 6, z: 22 });
+    expect(guest.run({ type: 'startTraining', playerId: 'p2', machineId })).toBe(true);
+    for (let i = 0; i < 8; i++) {
+      guest.run({ type: 'lift', playerId: 'p2', pos: p.lift!.target });
+      await settle();
+      for (const q of [p, g.players.p2]) updateLift(q, 1);
+      await run(g, host, 0.2, [guest]);
+    }
+    expect(p.training.level).toBe(1);
+    expect(g.players.p2.training).toEqual(p.training);
+    // Jeder eigene Zug zählt nur einmal, obwohl der Host ihn auch meldet
+    expect(guest.game.events.filter((e) => e.type === 'lift').length).toBe(8);
+    guest.run({ type: 'stopTraining', playerId: 'p2' });
+    await settle();
+    expect(g.players.p2.lift).toBe(null);
+    guest.leave();
   });
 
   it('räumt auf, wenn ein Gast geht, und sagt den anderen Bescheid', async () => {

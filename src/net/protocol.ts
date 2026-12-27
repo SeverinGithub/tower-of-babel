@@ -1,10 +1,10 @@
 // Nachrichten zwischen Host und Gästen. Der Host rechnet das Spiel, Gäste schicken Befehle.
 import { WORLD, type MachineKind, type UpgradeKind } from '../data/balance';
 import type { Command } from '../sim/commands';
-import type { Game, GameEvent, GolemPhase, Machine, Stats } from '../sim/state';
+import type { Game, GameEvent, GolemPhase, Lift, Machine, Player, Stats } from '../sim/state';
 
 /** Erhöhen, sobald alte und neue Fassungen nicht mehr zusammen spielen können. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_PLAYERS = 8;
 
 /** Eine Verbindung zu genau einer Gegenstelle. Reihenfolge und Zustellung sind garantiert. */
@@ -16,7 +16,7 @@ export interface Link {
 }
 
 export type Position = [x: number, y: number, z: number, yaw: number, pitch: number];
-export type PlayerRow = [id: string, name: string, pos: Position, clay: number, bricks: number];
+export type PlayerRow = [id: string, name: string, pos: Position, clay: number, bricks: number, training: Player['training'], lift: Lift | null];
 export type MachineRow = [id: number, kind: MachineKind, x: number, z: number, rot: number, paid: number, ...rest: (number | string)[]];
 
 export interface StateMessage {
@@ -63,7 +63,7 @@ export function unpackMachine(row: MachineRow): Machine {
     case 'crate': return { ...base, kind, bricks: a as number, timer: 0 };
     case 'golem': return { ...base, kind, phase: a as GolemPhase, bricks: b as number, timer: c as number, ramp: 0, target: null };
     case 'hopper': return { ...base, kind, timer: 0 };
-    case 'fan': return { ...base, kind };
+    case 'fan': case 'bench': return { ...base, kind };
   }
 }
 
@@ -71,7 +71,7 @@ export function unpackMachine(row: MachineRow): Machine {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const UPGRADES = ['strength', 'speed', 'bowl'], MACHINES = ['mold', 'fan', 'crate', 'hopper', 'golem'];
+const UPGRADES = ['strength', 'speed', 'bowl'], MACHINES = ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench'];
 
 export function cleanName(v: unknown) {
   const name = typeof v === 'string' ? [...v.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 16).join('') : '';
@@ -90,7 +90,9 @@ export function parseCommand(v: unknown, playerId: string): Command | null {
   const c = v as Record<string, unknown>;
   switch (c.type) {
     case 'scoop': return { type: 'scoop', playerId };
-    case 'fillMold': case 'takeBricks': case 'remove':
+    case 'stopTraining': return { type: 'stopTraining', playerId };
+    case 'lift': return finite(c.pos) ? { type: 'lift', playerId, pos: clamp(c.pos, 0, 1) } : null;
+    case 'fillMold': case 'takeBricks': case 'remove': case 'startTraining':
       return finite(c.machineId) ? { type: c.type, playerId, machineId: c.machineId } : null;
     case 'blow': return c.machineId === null || finite(c.machineId) ? { type: 'blow', playerId, machineId: c.machineId } : null;
     case 'placeBlock': return Number.isInteger(c.blockId) ? { type: 'placeBlock', playerId, blockId: c.blockId as number } : null;

@@ -1,6 +1,6 @@
 // Alle Balancing-Zahlen. Preise in Schekel, Zeiten in Sekunden, Längen in Metern.
 
-export type MachineKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem';
+export type MachineKind = 'mold' | 'fan' | 'crate' | 'hopper' | 'golem' | 'bench';
 export type UpgradeKind = 'strength' | 'speed' | 'bowl';
 export type ItemKind = MachineKind | UpgradeKind;
 
@@ -13,6 +13,7 @@ export const PRICES: Record<ItemKind, { base: number; growth: number; max?: numb
   crate: { base: 90, growth: 1.25 },
   hopper: { base: 130, growth: 1.3 },
   golem: { base: 160, growth: 1.1 },
+  bench: { base: 75, growth: 1.15 },
 };
 
 export const REFUND = 0.5;
@@ -49,13 +50,27 @@ export const CRATE = { radius: 5, capacity: 60, interval: 0.5 };
 export const HOPPER = { radius: 4.5, interval: 0.5, minZ: 22 };
 export const GOLEM = { carry: 8, speed: 6, patience: 4, placeTime: 0.35 };
 
+/** Hantelbank. Längen auf der Leiste gehen von 0 bis 1, `perfect` und `good` sind der erlaubte Abstand zur Mitte. */
+export const TRAINING = {
+  /** Jede Stufe trägt einen Ziegel mehr. */
+  maxLevel: 10,
+  xpBase: 100, xpGrowth: 1.5,
+  xp: { perfect: 12, good: 6, miss: 0 },
+  perfect: 0.035, good: 0.1,
+  targetRange: [0.25, 0.75],
+  /** Leistenlängen pro Sekunde. Mit jeder Combo wird die Nadel schneller. */
+  needle: 0.7, needlePerCombo: 0.04, maxNeedle: 1.5,
+  factorPerCombo: 0.1, maxFactor: 2,
+  rest: 0.55, missRest: 0.9, slack: 0.3,
+} as const;
+
 export const STAR = { every: 200, duration: 90, factor: 30 };
 
 export const blockValue = (layer: number) => 4 + Math.floor(layer / 5);
 
 /** Platzbedarf auf dem Boden als Kreisradius. */
 export const FOOTPRINT: Record<MachineKind, number> = {
-  mold: 0.75, fan: 0.5, crate: 0.85, hopper: 0.95, golem: 0.4,
+  mold: 0.75, fan: 0.5, crate: 0.85, hopper: 0.95, golem: 0.4, bench: 1.15,
 };
 
 export const WORLD = {
