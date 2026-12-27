@@ -61,7 +61,7 @@ export const TRAINING = {
   /** Leistenlängen pro Sekunde. Mit jeder Combo wird die Nadel schneller. */
   needle: 0.7, needlePerCombo: 0.04, maxNeedle: 1.5,
   factorPerCombo: 0.1, maxFactor: 2,
-  rest: 0.55, missRest: 0.9,
+  rest: 0.55, missRest: 0.9, slack: 0.3,
 } as const;
 
 export const STAR = { every: 200, duration: 90, factor: 30 };

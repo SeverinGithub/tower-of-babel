@@ -79,7 +79,8 @@ export class TowerView {
     this.stairs = make(1600, new THREE.MeshLambertMaterial({ color: 0xc9975c }), new THREE.BoxGeometry(1, 1, 1));
     for (const m of [this.solid, this.stairs]) m.castShadow = m.receiveShadow = true;
     for (const b of blocks) {
-      this.full.setMatrixAt(this.full.count++, this.matrix(b));
+      // Was schon steht, braucht kein Geisterbild
+      this.full.setMatrixAt(this.full.count++, this.matrix(b, game.tower.placed[b.id] ? 0 : 1));
       if (game.tower.placed[b.id]) this.append(b, false);
     }
 
@@ -125,6 +126,9 @@ export class TowerView {
 
   addBlock(id: number, star: boolean) {
     this.append(this.bp.blocks[id], true, star);
+    this.full.setMatrixAt(id, this.matrix(this.bp.blocks[id], 0));
+    // Meist unsichtbar: ohne Teilbereiche, sonst ginge die Änderung bis zum nächsten Anzeigen verloren
+    this.full.instanceMatrix.needsUpdate = true;
     const gi = this.ghostIndex.get(id);
     if (gi !== undefined) {
       this.ghost.setMatrixAt(gi, this.matrix(this.bp.blocks[id], 0));

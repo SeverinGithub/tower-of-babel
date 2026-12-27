@@ -40,7 +40,7 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 | Fünf Monumente mit Segen für alle | siehe unten | Monumente |
 | Händler auf dem Nil | Händler im Rundboot (Quffa) | Monumente |
 | Abschluss, Punktewertung, Zeitbonus, größere Pyramide | Sprachverwirrung und größerer Turm | Endspiel |
-| Koop für 1 bis 8 | Koop | Endspiel |
+| Koop für 1 bis 8 | gleich: einer hostet, bis zu 7 treten mit einem Code bei. Turm, Geld und Upgrades gehören allen, Lehm und Ziegel trägt jeder selbst | Alpha |
 
 ### Monumente
 
@@ -68,7 +68,7 @@ Ein Monument wirkt erst, wenn es ganz steht. Besseres Material macht den Segen s
 
 ## Die Turmform
 
-`src/sim/blueprint.ts` erzeugt die Blaupause: ein hoher, schlanker Rundturm aus geraden Quadern in einem quadratischen Raster, ohne Fenster, mit einer Terrasse, die als durchgehende Spirale nach oben läuft. Er steht rund 67 m hinter dem Arbeitsplatz am Fluss.
+`src/sim/blueprint.ts` erzeugt die Blaupause: ein hoher, schlanker Rundturm aus geraden Quadern in einem quadratischen Raster, ohne Fenster, mit einer Terrasse, die als durchgehende Spirale nach oben läuft. Er steht rund 47 m hinter dem Arbeitsplatz am Fluss.
 
 | Blöcke | Schichten | Umrundungen | Höhe | Durchmesser unten |
 | --- | --- | --- | --- | --- |
@@ -92,12 +92,12 @@ Mit den aktuellen Werten braucht ein simulierter Spieler:
 
 | Moment | Spielzeit |
 | --- | --- |
-| Erster Kauf | 1,5 min |
-| Erste Maschine (Fächer) | 7 min |
-| Ziegelkiste, Lehmtrichter | 10 min, 14 min |
-| Erster Lehmling | 18 min |
-| Halber Turm | 129 min |
-| Turm fertig, mit 50 Lehmlingen | 243 min |
+| Erster Kauf | 1,2 min |
+| Erste Maschine (Fächer) | 5 min |
+| Ziegelkiste, Lehmtrichter | 8 min, 11 min |
+| Erster Lehmling | 14 min |
+| Halber Turm | 120 min |
+| Turm fertig, mit 50 Lehmlingen | 230 min |
 
 Die Handarbeit ist dabei nur als Zeitmodell gerechnet, nicht Schritt für Schritt gespielt.
 

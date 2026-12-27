@@ -36,12 +36,18 @@ const ALPHA_LAYERS = [438, 410, 383, 358, 334, 312, 287, 266, 244, 224, 203, 186
 
 type OldSave = Omit<SaveV4, 'version'> & { version: number };
 
-/** Version 1 → 2: neuer Turm. Gleich viele Blöcke stehen dort schon, Geld und Maschinen bleiben. */
+/** Version 1 → 2: neuer Turm, in dem schon gleich viele Blöcke stehen. */
 function migrateV1(s: OldSave): OldSave {
-  const { params, layerStart } = generateBlueprint(TOWER);
+  const { layerStart } = generateBlueprint(TOWER);
   const placed = ALPHA_LAYERS.slice(0, s.layers).reduce((a, b) => a + b, 0) + s.active.length;
   let layers = 0;
   while (layerStart[layers + 1] <= placed) layers++;
+  const active = Array.from({ length: placed - layerStart[layers] }, (_, i) => i);
+  return { ...s, version: 2, layers, active, star: null, finishedAt: null };
+}
+
+/** Version 2 → 3: Der Turm steht woanders. Wer unterwegs war, beginnt wieder am Fluss. */
+function migrateV2(s: OldSave): OldSave {
   const start = newPlayer('');
   const players = Object.fromEntries(Object.entries(s.players).map(([id, p]) =>
     [id, { ...p, x: start.x, y: start.y, z: start.z, vy: 0, grounded: true }]));
@@ -49,18 +55,15 @@ function migrateV1(s: OldSave): OldSave {
   const machines = s.machines.filter((m) => {
     if (m.kind === 'golem') { Object.assign(m, { x: 0, z: start.z, phase: 'fetch', target: null, ramp: 0, timer: 0 }); return true; }
     // Wo jetzt der Turm steht, wird die Maschine zum vollen Preis erstattet
-    if (towerDistance(params, m.x, m.z) > params.baseRadius + 3) return true;
+    if (towerDistance(TOWER, m.x, m.z) > TOWER.baseRadius + 3) return true;
     shekel += m.paid;
     return false;
   });
-  return {
-    ...s, version: 2, layers, active: Array.from({ length: placed - layerStart[layers] }, (_, i) => i),
-    players, machines, shekel, star: null, finishedAt: null,
-  };
+  return { ...s, version: 3, players, machines, shekel };
 }
 
-/** Version 2 → 4: Spieler haben trainierte Kraft. Version 3 gehört dem Umzug des Turms in Issue 28. */
-function migrateV2(s: OldSave): SaveV4 {
+/** Version 3 → 4: Spieler haben trainierte Kraft. */
+function migrateV3(s: OldSave): SaveV4 {
   const { training, lift } = newPlayer('');
   const players = Object.fromEntries(Object.entries(s.players).map(([id, p]) => [id, { ...p, training: { ...training }, lift }]));
   return { ...s, version: 4, players };
@@ -71,6 +74,7 @@ export function deserialize(text: string): Game {
   let old = JSON.parse(text) as OldSave;
   if (old.version === 1) old = migrateV1(old);
   if (old.version === 2) old = migrateV2(old);
+  if (old.version === 3) old = migrateV3(old);
   if (old.version !== SAVE_VERSION) throw new Error(`Unbekannte Version des Spielstands: ${old.version}`);
   const s = old as SaveV4;
   const g = emptyGame(s.seed);

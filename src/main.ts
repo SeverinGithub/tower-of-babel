@@ -9,7 +9,13 @@ import { Hands } from './render/hands';
 import { MachinesView } from './render/machines-view';
 import { Sound } from './render/sound';
 import { TowerView } from './render/tower-view';
+import { PlayersView } from './render/players-view';
 import { World } from './render/world';
+import { GuestSession, JoinFailed, type JoinError } from './net/guest';
+import { HostSession } from './net/host';
+import { cleanCode, connectTo, isCode, openRoom } from './net/peer';
+import { cleanName } from './net/protocol';
+import { backgroundTicker } from './net/ticker';
 import { BLOCK_HEIGHT, TOWER } from './sim/blueprint';
 import { canBuildAt, carryLimit, clayLimit, execute, placeBlock, price, type Command } from './sim/commands';
 import { movePlayer } from './sim/movement';
@@ -18,9 +24,14 @@ import { newGame, type Game, type Machine } from './sim/state';
 import { step, TICK } from './sim/step';
 import { updateLift } from './sim/training';
 import { TrainingPanel } from './ui/training';
-import { Ui } from './ui/ui';
+import { Ui, type CoopInfo } from './ui/ui';
 
-const SAVE_KEY = 'babel-save', VOLUME_KEY = 'babel-volume';
+const SAVE_KEY = 'babel-save', VOLUME_KEY = 'babel-volume', LOOK_KEY = 'babel-look';
+/** Nach „Neues Spiel“ lädt die Seite neu und soll direkt losgehen. */
+const START_KEY = 'babel-start';
+const NAME_KEY = 'babel-name';
+/** Code des Spiels, dem dieser Tab beigetreten ist. Überlebt ein Neuladen, aber nicht den Tab. */
+const JOIN_KEY = 'babel-join', LEFT_KEY = 'babel-left';
 const EYE = 1.55;
 const debug = new URLSearchParams(location.search).has('debug');
 
@@ -36,13 +47,94 @@ function load(): Game | null {
   }
 }
 
-const saved = load();
-const game = saved ?? newGame(Date.now() | 0);
-const player = game.players.p1;
+// Beitreten geht immer über ein Neuladen: So bleibt der eigene Turm vom fremden Spiel getrennt.
+const invited = cleanCode(new URLSearchParams(location.hash.slice(1)).get('join') ?? '');
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+if (isCode(invited)) sessionStorage.setItem(JOIN_KEY, invited);
+function leave(reason?: JoinError): never | void {
+  sessionStorage.removeItem(JOIN_KEY);
+  if (reason) sessionStorage.setItem(LEFT_KEY, reason);
+  location.reload();
+}
+const joinCode = sessionStorage.getItem(JOIN_KEY);
+let joinError = sessionStorage.getItem(LEFT_KEY) as JoinError | null;
+sessionStorage.removeItem(LEFT_KEY);
+
+let hostSession: HostSession | null = null;
+let room: Awaited<ReturnType<typeof openRoom>> | null = null;
+let myName = localStorage.getItem(NAME_KEY) ?? '';
+
+const ui = new Ui({
+  play() { sound.start(); setMode('play'); },
+  closeShop: () => setMode('play'),
+  volume(v) { sound.setVolume(v); localStorage.setItem(VOLUME_KEY, String(v)); },
+  look(v) { lookSpeed = v; localStorage.setItem(LOOK_KEY, String(v)); },
+  mainMenu: () => setMode('menu'),
+  restart() {
+    resetting = true;
+    localStorage.removeItem(SAVE_KEY);
+    sessionStorage.setItem(START_KEY, '1');
+    location.reload();
+  },
+  buy(kind: ItemKind) {
+    if (kind === 'strength' || kind === 'speed' || kind === 'bowl') {
+      run({ type: 'buyUpgrade', playerId: player.id, kind });
+    } else {
+      build = { kind, rot: 0 };
+      setMode('play');
+    }
+  },
+  playerName(name) { myName = name; localStorage.setItem(NAME_KEY, name); },
+  host: startHosting,
+  stopHosting,
+  join(code) { save(); sessionStorage.setItem(JOIN_KEY, code); location.reload(); },
+  leave: () => leave(),
+});
+
+let guest: GuestSession | null = null;
+if (joinCode) {
+  ui.showConnecting(joinCode, () => leave());
+  try {
+    guest = await GuestSession.join(await connectTo(joinCode), cleanName(myName));
+    guest.onEnd = () => leave('lost');
+  } catch (e) {
+    console.error(e);
+    sessionStorage.removeItem(JOIN_KEY);
+    joinError = e instanceof JoinFailed ? e.reason : 'network';
+  }
+}
+
+const saved = guest ? null : load();
+const game = guest?.game ?? saved ?? newGame(Date.now() | 0);
+const player = guest?.player ?? game.players.p1;
+// Gäste einer früheren Sitzung können noch im eigenen Spielstand stehen
+if (!guest) for (const id of Object.keys(game.players)) if (id !== player.id) delete game.players[id];
 player.blowing = null;
 player.lift = null;
 let resetting = false;
-const save = () => { if (!resetting) localStorage.setItem(SAVE_KEY, serialize(game)); };
+const save = () => { if (!resetting && !guest) localStorage.setItem(SAVE_KEY, serialize(game)); };
+
+async function startHosting() {
+  if (room) return;
+  const session = new HostSession(game, player.id, myName);
+  session.onJoin = (n) => { ui.toast(t.coop.joined(n)); ui.coopChanged(); };
+  session.onLeave = (n) => { ui.toast(t.coop.left(n)); ui.coopChanged(); };
+  room = await openRoom((link) => session.accept(link));
+  hostSession = session;
+}
+function stopHosting() {
+  hostSession?.close();
+  room?.close();
+  hostSession = room = null;
+}
+function coopInfo(): CoopInfo {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol === 'file:';
+  return {
+    role: guest ? 'guest' : hostSession ? 'host' : 'solo', name: myName, code: room?.code ?? '',
+    link: room && !local ? `${location.origin}${location.pathname}#join=${room.code}` : null,
+    players: [...((guest ?? hostSession)?.names.values() ?? [])],
+  };
+}
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -62,11 +154,12 @@ resize();
 const world = new World();
 const tower = new TowerView(game);
 const machines = new MachinesView();
+const players = new PlayersView();
 const effects = new Effects();
 const hands = new Hands();
 const sound = new Sound();
 sound.volume = Number(localStorage.getItem(VOLUME_KEY) ?? 0.6);
-world.scene.add(tower.group, machines.group, effects.group, camera);
+world.scene.add(tower.group, machines.group, players.group, effects.group, camera);
 camera.add(hands.group);
 
 const preview = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(
@@ -78,8 +171,8 @@ range.position.y = 0.05;
 world.scene.add(preview, range);
 const RANGE: Partial<Record<MachineKind, number>> = { fan: FAN.radius, crate: CRATE.radius, hopper: HOPPER.radius };
 
-type Mode = 'pause' | 'play' | 'shop' | 'finish';
-let mode: Mode = 'pause';
+type Mode = 'menu' | 'pause' | 'play' | 'shop' | 'finish';
+let mode: Mode = 'menu';
 let build: { kind: MachineKind; rot: number } | null = null;
 let speed = 1;
 let cooldown = 0;
@@ -88,34 +181,25 @@ let finishTime = 0;
 let seatAt: Machine | null = null, seat = 0;
 /** Die Leertaste legt die Hantel ab und soll danach nicht auch noch springen. */
 let spaceUsed = false;
+let lookSpeed = Number(localStorage.getItem(LOOK_KEY) ?? 1);
 
 const controls = new Controls(canvas);
-const run = (c: Command) => execute(game, c);
-
-const ui = new Ui({
-  play() { sound.start(); setMode('play'); },
-  closeShop: () => setMode('play'),
-  volume(v) { sound.setVolume(v); localStorage.setItem(VOLUME_KEY, String(v)); },
-  restart() { resetting = true; localStorage.removeItem(SAVE_KEY); location.reload(); },
-  buy(kind: ItemKind) {
-    if (kind === 'strength' || kind === 'speed' || kind === 'bowl') {
-      run({ type: 'buyUpgrade', playerId: player.id, kind });
-    } else {
-      build = { kind, rot: 0 };
-      setMode('play');
-    }
-  },
-});
+const run = (c: Command) => guest ? guest.run(c) : execute(game, c);
 
 const training = new TrainingPanel();
 
 function setMode(m: Mode) {
   mode = m;
   ui.close();
-  ui.setHud(m !== 'finish' && m !== 'pause');
+  ui.setHud(m === 'play' || m === 'shop');
   if (m === 'play') controls.enable(); else controls.disable();
-  if (m !== 'play') { player.blowing = null; run({ type: 'stopTraining', playerId: player.id }); }
-  if (m === 'pause') { build = null; ui.showPause(game.time === 0, game.time > 0, sound.volume); save(); }
+  if (m !== 'play' && player.lift) run({ type: 'stopTraining', playerId: player.id });
+  if (m !== 'play' && player.blowing !== null) run({ type: 'blow', playerId: player.id, machineId: null });
+  if (m === 'menu' || m === 'pause') {
+    build = null;
+    ui.showMenu(game, { main: m === 'menu', hasSave: game.time > 0, volume: sound.volume, look: lookSpeed, coop: coopInfo });
+    save();
+  }
   if (m === 'shop') { build = null; ui.showShop(game); }
   if (m === 'finish') { finishTime = 0; ui.showFinish(game, () => setMode('play')); }
 }
@@ -126,9 +210,9 @@ const dir = new THREE.Vector3(), tmp = new THREE.Vector3();
 function handleEvents() {
   for (const e of game.events) {
     switch (e.type) {
-      case 'scoop': sound.scoop(); hands.bump(); effects.burst(player.x - Math.sin(player.yaw), 0.1, player.z - Math.cos(player.yaw) * 1.2, 5, 0x7a4a2c, 0.5, 0.08); break;
-      case 'fill': sound.fill(); hands.bump(); effects.burst(e.x, 0.4, e.z, 7, 0x7a4a2c, 0.7, 0.08); break;
-      case 'take': sound.take(); hands.bump(0.7); break;
+      case 'scoop': if (e.by === player.id) { sound.scoop(); hands.bump(); } effects.burst(e.x, 0.1, e.z, 5, 0x7a4a2c, 0.5, 0.08); break;
+      case 'fill': if (e.by === player.id) { sound.fill(); hands.bump(); } effects.burst(e.x, 0.4, e.z, 7, 0x7a4a2c, 0.7, 0.08); break;
+      case 'take': if (e.by === player.id) { sound.take(); hands.bump(0.7); } break;
       case 'moldReady': effects.burst(e.x, 0.5, e.z, 5, 0xfff3d6, 0.7, 0.08, -0.6); break;
       case 'buy': sound.buy(); effects.burst(e.x, 0.3, e.z, 10, 0xe8cf9b, 1.1, 0.13); break;
       case 'remove': sound.remove(); effects.burst(e.x, 0.3, e.z, 14, 0xe8cf9b, 1.1, 0.15); break;
@@ -182,7 +266,7 @@ function act(aim: Aim, dt: number) {
 
 function actTraining() {
   if (controls.hit('Space')) { spaceUsed = true; run({ type: 'stopTraining', playerId: player.id }); return; }
-  if (controls.hit('Left')) run({ type: 'lift', playerId: player.id });
+  if (controls.hit('Left') && player.lift!.rest === 0) run({ type: 'lift', playerId: player.id, pos: player.lift!.pos });
 }
 
 function actBuild(b: NonNullable<typeof build>, eye: THREE.Vector3) {
@@ -218,12 +302,25 @@ function fillLayer() {
 
 let last = performance.now(), acc = 0, clock = 0, saveTimer = 0, blowTimer = 0;
 const frames: number[] = [];
+let lastFrame = performance.now();
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
 function frame(now: number) {
   requestAnimationFrame(frame);
-  tick(Math.min(0.1, (now - last) / 1000));
+  lastFrame = performance.now();
+  frameStep(now);
+}
+function frameStep(now: number) {
+  tick(Math.max(0, Math.min(0.1, (now - last) / 1000)));
   last = now;
 }
+
+// Verdeckt oder im Hintergrund liefert der Browser keine Bilder mehr, und document.hidden sagt das nicht
+// zuverlässig. Wer mit anderen spielt, rechnet deshalb weiter, sobald eine Weile kein Bild kam.
+backgroundTicker(50, () => {
+  const now = performance.now();
+  if ((guest || hostSession) && now - lastFrame > 200) frameStep(now);
+});
 
 function tick(dt: number) {
   const start = performance.now();
@@ -231,11 +328,15 @@ function tick(dt: number) {
   if (mode === 'play') {
     const look = controls.look();
     if (player.lift) look.x = look.y = 0;
-    player.yaw -= look.x * 0.0022;
-    player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022));
+    player.yaw -= look.x * 0.0022 * lookSpeed;
+    player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022 * lookSpeed));
     if (controls.hit('KeyQ')) { if (build) build = null; else setMode('shop'); }
-    if (debug) debugKeys();
+    if (debug && !guest) debugKeys();
   } else if (mode === 'shop' && (controls.hit('KeyQ') || controls.hit('Escape'))) setMode('play');
+  else if ((mode === 'menu' || mode === 'pause') && controls.hit('Escape')) ui.back();
+  // Gemeinsam läuft die Zeit auch weiter, wenn einer das Menü offen hat
+  const shared = guest !== null || (hostSession?.guestCount ?? 0) > 0;
+  const running = shared || (mode !== 'menu' && mode !== 'pause');
 
   const k = controls.keys;
   const axis = (a: string, b: string, c: string, d: string) =>
@@ -249,10 +350,11 @@ function tick(dt: number) {
 
   let aim: Aim | null = null;
   const beforeY = player.y;
-  if (mode !== 'pause') {
-    for (acc += dt * speed; acc >= TICK; acc -= TICK) step(game);
-    if (player.lift) updateLift(game, player, dt);
-    else movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
+  if (running) {
+    if (guest) guest.update(dt);
+    else for (acc += dt * speed; acc >= TICK; acc -= TICK) step(game);
+    for (const p of Object.values(game.players)) updateLift(p, dt);
+    if (!player.lift) movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
   }
   // Stufen weich nehmen statt springen
   eyeOffset += beforeY - player.y;
@@ -265,6 +367,11 @@ function tick(dt: number) {
     camera.position.set(Math.cos(a) * 235, 110 + Math.sin(finishTime * 0.2) * 15, Math.sin(a) * 235 + TOWER.z);
     camera.lookAt(0, 72, TOWER.z);
     camera.rotateY(-0.3); // Turm links, Statistik rechts
+  } else if (mode === 'menu') {
+    const a = Math.PI / 2 - 0.5 + clock * 0.03;
+    camera.position.set(Math.cos(a) * 185, 42, Math.sin(a) * 185 + TOWER.z);
+    camera.lookAt(0, 68, TOWER.z);
+    camera.rotateY(0.34 * Math.min(1, camera.aspect / 1.6)); // Menü links, Turm rechts
   } else {
     camera.position.set(player.x, player.y + EYE + eyeOffset, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
@@ -272,7 +379,7 @@ function tick(dt: number) {
     seat = Math.max(0, Math.min(1, seat + (player.lift ? dt : -dt) / 0.35));
     if (seatAt && seat > 0) sitOnBench(camera, seatAt, seat);
   }
-  hands.group.visible = mode !== 'finish' && !build && seat === 0;
+  hands.group.visible = mode !== 'finish' && mode !== 'menu' && !build && seat === 0;
   camera.getWorldDirection(dir);
 
   if (mode === 'play') {
@@ -291,16 +398,18 @@ function tick(dt: number) {
       if (m) effects.burst(m.x, 0.45, m.z, 3, 0xffffff, 0.8, 0.09, -1);
     }
   }
+  hostSession?.update(dt, game.events);
   handleEvents();
 
   controls.endFrame();
   world.update(clock);
-  tower.update(game, dt, clock, aim?.placeId ?? null, mode === 'play' && k.has('KeyB'));
+  tower.update(game, dt, clock, aim?.placeId ?? null, mode === 'menu' || (mode === 'play' && k.has('KeyB')));
   machines.update(game, dt, clock);
+  players.update(game, player.id, (guest ?? hostSession)?.names ?? NO_NAMES, dt);
   effects.update(dt);
   hands.update(player, dt, moving, player.clay / Math.max(CLAY.perMold, clayLimit(game)), player.blowing !== null);
-  renderer.render(world.scene, camera);
-  tower.afterRender();
+  if (!document.hidden) renderer.render(world.scene, camera);
+  if (!document.hidden) tower.afterRender();
 
   ui.update(game, player, aim, build?.kind ?? null);
   training.update(player);
@@ -309,7 +418,7 @@ function tick(dt: number) {
     return tmp.z > 1 ? null : { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
   });
 
-  if (mode !== 'pause' && (saveTimer += dt) > 10) { saveTimer = 0; save(); }
+  if (running && (saveTimer += dt) > 10) { saveTimer = 0; save(); }
   if (debug) {
     frames.push(dt);
     if (frames.length > 60) frames.shift();
@@ -319,9 +428,18 @@ function tick(dt: number) {
 }
 let eyeOffset = 0;
 
-addEventListener('pagehide', save);
+addEventListener('pagehide', () => { save(); stopHosting(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-if (brokenSave) ui.toast(t.toast.saveBroken, true);
 if (debug) Object.assign(window, { babel: { game, player, controls, run, tick, fillLayer, setMode, renderer, reach: PLAYER.reach } });
-setMode('pause');
+if (guest) {
+  // Die Maus darf erst nach einem Klick gefangen werden, deshalb zuerst das Menü
+  setMode('pause');
+} else if (sessionStorage.getItem(START_KEY)) {
+  sessionStorage.removeItem(START_KEY);
+  // Ton erlaubt der Browser erst nach dem ersten Klick
+  addEventListener('pointerdown', () => sound.start(), { once: true });
+  setMode('play');
+} else setMode('menu');
+if (joinError) ui.toast(t.coop.errors[joinError], true);
+if (brokenSave) ui.toast(t.toast.saveBroken, true);
 requestAnimationFrame(frame);

@@ -150,7 +150,7 @@ export class World {
   private addPlants() {
     const spots: [number, number][] = [
       [-17, 27.5], [-20, 24], [18, 28], [23, 26], [30, 28.5], [-31, 27], [-40, 28], [41, 27],
-      [-12, 69], [6, 71], [19, 68], [-34, 70], [38, 72], [-55, 26], [56, 27], [-28, -30], [33, -26],
+      [-12, 69], [6, 71], [19, 68], [-34, 70], [38, 72], [-55, 26], [56, 27], [-52, -14], [54, -10],
     ];
     const mesh = new THREE.InstancedMesh(palmGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), spots.length);
     const o = new THREE.Object3D();

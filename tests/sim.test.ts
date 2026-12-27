@@ -195,9 +195,8 @@ describe('Hantelbank', () => {
   /** Ein Zug mit der Nadel im Abstand `off` zur Mitte, danach die Pause abwarten. */
   const pull = (g: Game, off: number) => {
     const p = g.players.p1;
-    p.lift!.pos = p.lift!.target + off;
-    const ok = execute(g, { type: 'lift', playerId: 'p1' });
-    if (p.lift) updateLift(g, p, 1);
+    const ok = execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target + off });
+    updateLift(p, 1);
     return ok;
   };
 
@@ -214,16 +213,15 @@ describe('Hantelbank', () => {
   it('lässt während einer Wiederholung keinen zweiten Zug zu', () => {
     const { g, p, start } = gym();
     start();
-    p.lift!.pos = p.lift!.target;
-    expect(execute(g, { type: 'lift', playerId: 'p1' })).toBe(true);
-    expect(execute(g, { type: 'lift', playerId: 'p1' })).toBe(false);
+    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(true);
+    expect(execute(g, { type: 'lift', playerId: 'p1', pos: p.lift!.target })).toBe(false);
   });
 
   it('hält die Nadel auf der Leiste', () => {
-    const { g, p, start } = gym();
+    const { p, start } = gym();
     start();
     for (let i = 0; i < 600; i++) {
-      updateLift(g, p, 0.1);
+      updateLift(p, 0.1);
       expect(p.lift!.pos).toBeGreaterThanOrEqual(0);
       expect(p.lift!.pos).toBeLessThanOrEqual(1);
     }
@@ -252,9 +250,9 @@ describe('Hantelbank', () => {
 });
 
 describe('Spielstand', () => {
-  it('ergänzt in Version 2 die trainierte Kraft', () => {
+  it('ergänzt in Version 3 die trainierte Kraft', () => {
     const old = JSON.parse(serialize(newGame()));
-    old.version = 2;
+    old.version = 3;
     old.players.p1.bricks = 2;
     delete old.players.p1.training;
     delete old.players.p1.lift;
@@ -283,5 +281,19 @@ describe('Spielstand', () => {
     run(g, 240);
     expect(g.tower.count).toBeGreaterThan(851);
     expect(serialize(deserialize(serialize(g)))).toBe(serialize(g));
+  });
+
+  it('holt nach dem Versetzen des Turms alle zurück an den Fluss', () => {
+    const a = factory(3);
+    fillLayers(a, 12);
+    run(a, 60);
+    const old = JSON.parse(serialize(a));
+    Object.assign(old, { version: 2, shekel: 10 });
+    Object.assign(old.players.p1, { y: 20, z: -60 });
+    old.machines.push({ id: 99, kind: 'fan', x: 0, z: -25, rot: 0, paid: 60 });
+    const g = deserialize(JSON.stringify(old));
+    expect([g.tower.count, g.shekel, g.players.p1.y]).toEqual([a.tower.count, 70, 0]);
+    expect(g.machines.some((m) => m.id === 99)).toBe(false);
+    expect(g.machines.every((m) => Math.hypot(m.x, m.z - TOWER.z) > TOWER.baseRadius)).toBe(true);
   });
 });

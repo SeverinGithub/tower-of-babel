@@ -15,7 +15,7 @@ export type Command =
   | { type: 'buyUpgrade'; playerId: string; kind: UpgradeKind }
   | { type: 'build'; playerId: string; kind: MachineKind; x: number; z: number; rot: number }
   | { type: 'startTraining'; playerId: string; machineId: number }
-  | { type: 'lift'; playerId: string }
+  | { type: 'lift'; playerId: string; pos: number }
   | { type: 'stopTraining'; playerId: string }
   | { type: 'remove'; playerId: string; machineId: number };
 
@@ -93,7 +93,7 @@ export function execute(g: Game, c: Command): boolean {
       if (!atClay(p.z + PLAYER.reach) || p.bricks > 0 || p.clay >= clayLimit(g)) return false;
       p.clay = Math.min(clayLimit(g), p.clay + (g.upgrades.bowl ? CLAY.bigScoop : 1));
       g.stats.scoops++;
-      g.events.push({ type: 'scoop', x: p.x, z: p.z });
+      g.events.push({ type: 'scoop', x: p.x - Math.sin(p.yaw), z: p.z - Math.cos(p.yaw) * 1.2, by: p.id });
       return true;
     }
     case 'fillMold': {
@@ -103,7 +103,7 @@ export function execute(g: Game, c: Command): boolean {
       p.clay -= amount;
       machine.clay += amount;
       if (machine.clay === CLAY.perMold) g.stats.filled++;
-      g.events.push({ type: 'fill', x: machine.x, z: machine.z });
+      g.events.push({ type: 'fill', x: machine.x, z: machine.z, by: p.id });
       return true;
     }
     case 'blow': {
@@ -119,7 +119,7 @@ export function execute(g: Game, c: Command): boolean {
       machine.bricks -= amount;
       p.bricks += amount;
       g.stats.taken += amount;
-      g.events.push({ type: 'take', x: machine.x, z: machine.z });
+      g.events.push({ type: 'take', x: machine.x, z: machine.z, by: p.id });
       return true;
     }
     case 'placeBlock': {
@@ -154,10 +154,10 @@ export function execute(g: Game, c: Command): boolean {
       if (machine?.kind !== 'bench' || p.lift || p.training.level >= TRAINING.maxLevel) return false;
       if (Object.values(g.players).some((o) => o.lift?.machineId === machine.id)) return false;
       p.blowing = null;
-      p.lift = newLift(g, machine.id);
+      p.lift = newLift(machine.id);
       return true;
     }
-    case 'lift': return lift(g, p);
+    case 'lift': return lift(g, p, c.pos);
     case 'stopTraining': {
       if (!p.lift) return false;
       p.lift = null;

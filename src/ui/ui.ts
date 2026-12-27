@@ -4,6 +4,7 @@ import { items, num, t } from '../i18n/de';
 import { carryLimit, clayLimit, owned, price } from '../sim/commands';
 import type { Game, Player } from '../sim/state';
 import type { Aim } from '../input/aim';
+import { cleanCode, isCode } from '../net/peer';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => {
   const e = document.createElement(tag);
@@ -20,8 +21,33 @@ export interface UiCallbacks {
   buy(kind: ItemKind): void;
   closeShop(): void;
   volume(v: number): void;
+  look(v: number): void;
   restart(): void;
+  mainMenu(): void;
+  playerName(name: string): void;
+  host(): Promise<void>;
+  stopHosting(): void;
+  join(code: string): void;
+  leave(): void;
 }
+
+/** Stand des gemeinsamen Spiels für das Menü. */
+export interface CoopInfo {
+  role: 'solo' | 'host' | 'guest';
+  name: string;
+  code: string;
+  /** Nur gesetzt, wenn andere diese Adresse auch erreichen. */
+  link: string | null;
+  players: string[];
+}
+
+/** Was Haupt- und Pausenmenü anzeigen. */
+export interface MenuInfo { main: boolean; hasSave: boolean; volume: number; look: number; coop: () => CoopInfo }
+
+const duration = (seconds: number) => {
+  const min = Math.floor(seconds / 60);
+  return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`;
+};
 
 export class Ui {
   private readonly root = document.getElementById('ui')!;
@@ -40,6 +66,10 @@ export class Ui {
   private overlay: HTMLElement | null = null;
   private cards: { kind: ItemKind; e: HTMLButtonElement }[] = [];
   private lastMoney = -1;
+  /** Unterseite im Menü offen: zurück zur ersten Seite. */
+  private backToMenu: (() => void) | null = null;
+  /** Zeichnet die offene Koop-Seite neu, wenn jemand kommt oder geht. */
+  private redrawCoop: (() => void) | null = null;
 
   constructor(private readonly cb: UiCallbacks) {
     this.toasts.setAttribute('role', 'status');
@@ -134,7 +164,7 @@ export class Ui {
   setFps(text: string) { this.fps.hidden = false; this.fps.textContent = text; }
   setHud(visible: boolean) { this.hud.hidden = !visible; }
 
-  close() { this.overlay?.remove(); this.overlay = null; this.cards = []; }
+  close() { this.overlay?.remove(); this.overlay = null; this.cards = []; this.backToMenu = null; this.redrawCoop = null; }
 
   private open(sheet: HTMLElement) {
     this.close();
@@ -143,33 +173,153 @@ export class Ui {
     this.root.append(this.overlay);
   }
 
-  showPause(first: boolean, hasSave: boolean, volume: number) {
-    const sheet = el('div', 'sheet', first ? `<h1>${t.title}</h1><p>${t.subtitle}</p>` : `<h1>${t.paused}</h1>`);
-    const play = el('button', 'big');
-    play.textContent = first && !hasSave ? t.play : t.resume;
-    play.onclick = () => this.cb.play();
-    const row = el('div', 'row');
-    const label = el('label', '', t.volume);
-    const range = el('input');
-    Object.assign(range, { type: 'range', min: '0', max: '1', step: '0.05', value: String(volume) });
-    range.oninput = () => this.cb.volume(Number(range.value));
-    label.append(range);
-    row.append(label);
-    if (hasSave) {
-      const reset = el('button', 'quiet');
-      reset.textContent = t.restart;
-      reset.onclick = () => {
-        if (reset.classList.contains('sure')) return this.cb.restart();
-        reset.classList.add('sure');
-        reset.textContent = t.restartSure;
-      };
-      row.append(reset);
-    }
-    const keys = el('div', 'keys', t.keys.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join(''));
-    sheet.append(play, row, keys);
-    this.open(sheet);
-    play.focus();
+  private button(text: string, onclick: () => void, cls = 'quiet') {
+    const e = el('button', cls);
+    e.textContent = text;
+    e.onclick = onclick;
+    return e;
   }
+
+  private slider(text: string, value: number, min: number, max: number, change: (v: number) => void) {
+    const label = el('label', '', `<span>${text}</span>`), range = el('input');
+    // Erst die Grenzen, dann der Wert, sonst rundet der Browser ihn weg
+    Object.assign(range, { type: 'range', min: String(min), max: String(max), step: '0.05' });
+    range.value = String(value);
+    range.oninput = () => change(Number(range.value));
+    label.append(range);
+    return label;
+  }
+
+  /** Hauptmenü und Pause teilen sich Einstellungen und Steuerung. */
+  showMenu(g: Game, info: MenuInfo) {
+    this.toasts.replaceChildren();
+    const root = () => {
+      const { tower } = g, { layers } = tower.blueprint;
+      const sheet = this.menuSheet(info, info.main ? t.title : t.paused);
+      const status = t.progress(Math.min(tower.activeLayer + 1, layers), layers, num(tower.count), duration(g.time));
+      sheet.append(el('p', '', info.main && !info.hasSave ? t.subtitle : status));
+      const nav = el('nav');
+      if (info.hasSave || !info.main) nav.append(this.button(t.resume, () => this.cb.play(), 'big'));
+      if (info.main) {
+        const fresh = this.button(t.newGame, () => {
+          if (!info.hasSave) return this.cb.play();
+          if (fresh.classList.contains('sure')) return this.cb.restart();
+          fresh.classList.add('sure');
+          fresh.textContent = t.newGameSure;
+        }, info.hasSave ? 'quiet' : 'big');
+        nav.append(fresh);
+      }
+      nav.append(this.button(t.coop.title, coop), this.button(t.settings, settings), this.button(t.controls, keys));
+      if (info.coop().role === 'guest') nav.append(this.button(t.coop.leave, () => this.cb.leave()));
+      else if (!info.main) nav.append(this.button(t.mainMenu, () => this.cb.mainMenu()));
+      sheet.append(nav);
+      nav.querySelector('button')!.focus();
+    };
+    const sub = (title: string, content: HTMLElement) => {
+      const sheet = this.menuSheet(info, title);
+      const back = this.button(t.back, root);
+      sheet.append(content, back);
+      this.backToMenu = root;
+      back.focus();
+    };
+    const coop = () => { sub(t.coop.title, this.coopPage(info.coop(), coop)); this.redrawCoop = coop; };
+    const settings = () => {
+      const box = el('div', 'settings');
+      box.append(
+        this.slider(t.volume, info.volume, 0, 1, (v) => { info.volume = v; this.cb.volume(v); }),
+        this.slider(t.look, info.look, 0.3, 2.5, (v) => { info.look = v; this.cb.look(v); }),
+      );
+      sub(t.settings, box);
+    };
+    const keys = () => sub(t.controls, el('div', 'keys', t.keys.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')));
+    root();
+  }
+
+  private coopPage(info: CoopInfo, redraw: () => void) {
+    const c = t.coop, box = el('div', 'coop');
+    const text = (s: string, cls = '') => { const p = el('p', cls); p.textContent = s; return p; };
+    const field = (label: string, value: string, max: number) => {
+      const wrap = el('label', '', `<span>${label}</span>`), input = el('input');
+      Object.assign(input, { type: 'text', value, maxLength: max, autocomplete: 'off', spellcheck: false });
+      wrap.append(input);
+      return { wrap, input };
+    };
+    if (info.role !== 'solo') {
+      const list = el('ul');
+      for (const name of info.players) { const li = el('li'); li.textContent = name; list.append(li); }
+      if (info.role === 'host') {
+        const code = el('output', 'code');
+        code.textContent = info.code;
+        const copy = (label: string, value: string) => {
+          const b = this.button(label, () => void navigator.clipboard.writeText(value).then(() => { b.textContent = c.copied; }, () => {}));
+          return b;
+        };
+        const row = el('div', 'row');
+        row.append(copy(c.copy, info.code));
+        if (info.link) row.append(copy(c.copyLink, info.link));
+        box.append(text(c.code), code, row);
+      } else box.append(text(c.guestSave));
+      box.append(el('h2', '', c.players), list);
+      if (info.role === 'host') {
+        const stop = this.button(c.stop, () => {
+          if (info.players.length > 1 && !stop.classList.contains('sure')) {
+            stop.classList.add('sure');
+            stop.textContent = c.stopSure;
+            return;
+          }
+          this.cb.stopHosting();
+          redraw();
+        });
+        box.append(stop);
+      }
+      return box;
+    }
+    const name = field(c.name, info.name, 16);
+    name.input.placeholder = c.namePlaceholder;
+    name.input.oninput = () => this.cb.playerName(name.input.value);
+    const error = text('', 'error');
+    error.setAttribute('role', 'alert');
+    const host = this.button(c.host, () => {
+      host.disabled = true;
+      host.textContent = c.opening;
+      error.textContent = '';
+      this.cb.host().then(() => { if (box.isConnected) redraw(); }, () => {
+        host.disabled = false;
+        host.textContent = c.host;
+        error.textContent = c.errors.network;
+      });
+    }, 'big');
+    const form = el('form', 'row'), code = field(c.codeLabel, '', 12);
+    const join = this.button(c.join, () => {});
+    join.disabled = true;
+    code.input.oninput = () => { code.input.value = cleanCode(code.input.value); join.disabled = !isCode(code.input.value); };
+    form.onsubmit = (e) => { e.preventDefault(); if (isCode(code.input.value)) this.cb.join(code.input.value); };
+    form.append(code.wrap, join);
+    box.append(name.wrap, host, text(c.hostInfo, 'small'), form, error);
+    return box;
+  }
+
+  /** Jemand ist gekommen oder gegangen. */
+  coopChanged() { this.redrawCoop?.(); }
+
+  showConnecting(code: string, cancel: () => void) {
+    this.setHud(false);
+    const sheet = el('div', 'sheet menu');
+    const h = el('h1');
+    h.textContent = t.coop.connecting(code);
+    sheet.append(h, this.button(t.coop.cancel, cancel));
+    this.open(sheet);
+  }
+
+  private menuSheet(info: MenuInfo, title: string) {
+    const sheet = el('div', 'sheet menu', `<h1>${title}</h1>`);
+    this.open(sheet);
+    this.overlay!.classList.toggle('main', info.main);
+    return sheet;
+  }
+
+  /** Esc auf einer Unterseite. */
+  back() { this.backToMenu?.(); }
 
   showShop(g: Game) {
     const sheet = el('div', 'sheet shop', `<header><h1>${t.shop}</h1><small>${t.shopHint}</small></header>`);
@@ -199,17 +349,15 @@ export class Ui {
   }
 
   showFinish(g: Game, done: () => void) {
-    const min = Math.floor(g.finishedAt! / 60);
     const rows: [string, string][] = [
-      [t.finish.time, min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`],
+      [t.finish.time, duration(g.finishedAt!)],
       [t.finish.byHand, num(g.stats.placedByHand)], [t.finish.byGolems, num(g.stats.placedByGolems)],
       [t.finish.earned, num(g.stats.earned)], [t.finish.stars, num(g.stats.stars)],
     ];
     const sheet = el('div', 'sheet', `<h1>${t.finish.title}</h1><div class="stats">${rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('')}</div>`);
-    const go = el('button', 'big');
-    go.textContent = t.finish.go;
-    go.onclick = done;
-    sheet.append(go);
+    const nav = el('nav');
+    nav.append(this.button(t.finish.go, done, 'big'), this.button(t.mainMenu, () => this.cb.mainMenu()));
+    sheet.append(nav);
     this.open(sheet);
     this.overlay!.classList.add('side');
     this.toasts.replaceChildren();

@@ -23,6 +23,8 @@ export interface Lift {
   machineId: number;
   /** Nadel und Mitte des goldenen Felds, beide von 0 bis 1. */
   pos: number; dir: number; target: number;
+  /** Nummer des Zugs auf dieser Bank. */
+  rep: number;
   combo: number;
   /** Restzeit der laufenden Wiederholung. */
   rest: number;
@@ -54,7 +56,8 @@ export interface Stats {
 }
 
 export type GameEvent =
-  | { type: 'scoop' | 'fill' | 'take' | 'buy' | 'remove'; x: number; z: number }
+  | { type: 'scoop' | 'fill' | 'take'; x: number; z: number; by: string }
+  | { type: 'buy' | 'remove'; x: number; z: number }
   | { type: 'moldReady'; x: number; z: number }
   | { type: 'place'; blockId: number; value: number; star: boolean; by: string }
   | { type: 'layer'; layer: number }

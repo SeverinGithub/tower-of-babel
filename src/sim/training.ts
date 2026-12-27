@@ -1,5 +1,5 @@
 import { TRAINING } from '../data/balance';
-import { random, type Game, type Lift, type Player } from './state';
+import type { Game, Lift, Player } from './state';
 
 export type LiftQuality = 'perfect' | 'good' | 'miss';
 
@@ -11,13 +11,15 @@ export const comboFactor = (combo: number) => Math.min(TRAINING.maxFactor, 1 + T
 const needleSpeed = (combo: number) =>
   Math.min(TRAINING.maxNeedle, TRAINING.needle + TRAINING.needlePerCombo * combo);
 
-const newTarget = (g: Game) => {
+/** Folgt nur aus Bank und Zugnummer: Gast und Host kommen so ohne Absprache auf dasselbe goldene Feld. */
+function targetFor(machineId: number, rep: number) {
   const [from, to] = TRAINING.targetRange;
-  return from + random(g) * (to - from);
-};
+  const v = Math.sin(machineId * 12.9898 + rep * 78.233) * 43758.5453;
+  return from + (v - Math.floor(v)) * (to - from);
+}
 
-export const newLift = (g: Game, machineId: number): Lift =>
-  ({ machineId, pos: 0, dir: 1, target: newTarget(g), combo: 0, rest: 0, last: null });
+export const newLift = (machineId: number): Lift =>
+  ({ machineId, pos: 0, dir: 1, target: targetFor(machineId, 0), rep: 0, combo: 0, rest: 0, last: null });
 
 export function liftQuality(l: Lift): LiftQuality {
   const off = Math.abs(l.pos - l.target);
@@ -25,12 +27,12 @@ export function liftQuality(l: Lift): LiftQuality {
 }
 
 /** Bewegt die Nadel. Läuft wie movePlayer mit jedem Bild, damit Anzeige und Treffer genau zusammenpassen. */
-export function updateLift(g: Game, p: Player, dt: number) {
+export function updateLift(p: Player, dt: number) {
   const l = p.lift;
   if (!l) return;
   if (l.rest > 0) {
     l.rest = Math.max(0, l.rest - dt);
-    if (l.rest === 0) l.target = newTarget(g);
+    if (l.rest === 0) l.target = targetFor(l.machineId, l.rep);
     return;
   }
   l.pos += l.dir * needleSpeed(l.combo) * dt;
@@ -38,10 +40,15 @@ export function updateLift(g: Game, p: Player, dt: number) {
   if (l.pos < 0) { l.pos = -l.pos; l.dir = 1; }
 }
 
-/** Ein Zug an der Hantel: wertet die Nadel aus und verbucht Combo, XP und Stufe. */
-export function lift(g: Game, p: Player): boolean {
+/**
+ * Ein Zug an der Hantel: verbucht Combo, XP und Stufe. `pos` ist die Nadel, wie der Spieler sie sah.
+ * Übers Netz kann ein Zug etwas zu früh ankommen, deshalb die kleine Nachsicht bei der Pause.
+ */
+export function lift(g: Game, p: Player, pos: number): boolean {
   const l = p.lift;
-  if (!l || l.rest > 0) return false;
+  if (!l || l.rest > TRAINING.slack) return false;
+  l.target = targetFor(l.machineId, l.rep++);
+  l.pos = pos;
   const quality = liftQuality(l);
   l.combo = quality === 'miss' ? 0 : l.combo + 1;
   l.last = quality;

@@ -15,9 +15,25 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
 export const t = {
   title: 'How They Built the Tower of Babel',
   subtitle: 'Eine Lehmschale. Ein Fluss. 23.034 Blöcke.',
-  play: 'Losbauen', resume: 'Weiterbauen', paused: 'Pause',
-  volume: 'Lautstärke',
-  restart: 'Neu anfangen', restartSure: 'Wirklich? Der Turm ist dann weg.',
+  resume: 'Weiterbauen', paused: 'Pause', newGame: 'Neues Spiel', newGameSure: 'Wirklich? Der Turm ist dann weg.',
+  coop: {
+    title: 'Gemeinsam spielen', name: 'Dein Name', namePlaceholder: 'Baumeister',
+    host: 'Spiel hosten', hostInfo: 'Du öffnest deinen Turm für bis zu 7 Mitspieler. Sie treten mit einem Code bei.',
+    opening: 'Öffne das Spiel …', stop: 'Hosten beenden', stopSure: 'Wirklich? Alle anderen fliegen raus.',
+    join: 'Beitreten', codeLabel: 'Code vom Host', code: 'Code für Mitspieler', copy: 'Code kopieren', copyLink: 'Link kopieren', copied: 'Kopiert',
+    players: 'Im Spiel', leave: 'Spiel verlassen', connecting: (code: string) => `Verbinde mit ${code} …`, cancel: 'Abbrechen',
+    joined: (n: string) => `${n} baut jetzt mit`, left: (n: string) => `${n} ist gegangen`,
+    guestSave: 'Der Spielstand liegt beim Host. Dein eigener Turm bleibt unverändert.',
+    errors: {
+      version: 'Der Host spielt eine andere Fassung. Bringt beide das Spiel auf denselben Stand.',
+      full: 'Das Spiel ist voll.', missing: 'Unter diesem Code läuft gerade kein Spiel.',
+      network: 'Die Verbindung kam nicht zustande. Manche Netzwerke lassen das nicht zu.',
+      lost: 'Die Verbindung zum Host ist weg.',
+    },
+  },
+  settings: 'Einstellungen', controls: 'Steuerung', mainMenu: 'Hauptmenü', back: 'Zurück',
+  volume: 'Lautstärke', look: 'Mausempfindlichkeit',
+  progress: (layer: number, of: number, blocks: string, time: string) => `Schicht ${layer} von ${of} · ${blocks} Blöcke · ${time}`,
   blocks: 'Ziegel gesetzt', layer: (n: number, of: number) => `Schicht ${n} von ${of}`,
   perMinute: 'pro Minute', carrying: 'Ziegel', clay: 'Lehm',
   shop: 'Baumenü', shopHint: 'Q schließt das Menü',
@@ -63,7 +79,7 @@ export const t = {
   },
   keys: [
     ['WASD', 'laufen'], ['Shift', 'rennen'], ['Leertaste', 'springen'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
-    ['Rechtsklick', 'trocken pusten'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'],
+    ['Rechtsklick', 'trocken pusten'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'], ['Esc', 'Pause'],
   ],
 };
 
