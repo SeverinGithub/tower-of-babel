@@ -1,11 +1,11 @@
 // Nachrichten zwischen Host und Gästen. Der Host rechnet das Spiel, Gäste schicken Befehle.
-import { BELT, UPGRADES, WORLD, type MachineKind, type UpgradeKind } from '../data/balance';
+import { BELT, TREADMILL, UPGRADES, WORLD, type MachineKind, type UpgradeKind } from '../data/balance';
 import { STATION_KINDS } from '../data/buildings';
 import type { Command } from '../sim/commands';
 import type { Game, GameEvent, GolemPhase, Lift, Machine, Player, Station, Stats } from '../sim/state';
 
 /** Erhöhen, sobald alte und neue Fassungen nicht mehr zusammen spielen können. */
-export const PROTOCOL = 5;
+export const PROTOCOL = 7;
 export const MAX_PLAYERS = 8;
 
 /** Eine Verbindung zu genau einer Gegenstelle. Reihenfolge und Zustellung sind garantiert. */
@@ -18,9 +18,9 @@ export interface Link {
 
 export type Position = [x: number, y: number, z: number, yaw: number, pitch: number];
 export type PlayerRow = [id: string, name: string, pos: Position, clay: number, bricks: number, training: Player['training'], lift: Lift | null, rest: PlayerExtra];
-/** Alles, was erst mit den vielen Gebäuden dazukam. */
-export type PlayerExtra = Pick<Player, 'fine' | 'pace' | 'ride' | 'boost' | 'outfit'>;
-export const playerExtra = ({ fine, pace, ride, boost, outfit }: Player): PlayerExtra => ({ fine, pace, ride, boost, outfit });
+/** Laufband und alles, was erst mit den vielen Gebäuden dazukam. */
+export type PlayerExtra = Pick<Player, 'fine' | 'tempo' | 'run' | 'ride' | 'boost' | 'outfit'>;
+export const playerExtra = ({ fine, tempo, run, ride, boost, outfit }: Player): PlayerExtra => ({ fine, tempo, run, ride, boost, outfit });
 export type MachineRow = [id: number, kind: MachineKind, x: number, z: number, rot: number, paid: number, ...rest: (number | string)[]];
 
 export interface StateMessage {
@@ -80,7 +80,7 @@ export function unpackMachine(row: MachineRow): Machine {
     case 'golem': return { ...base, kind, phase: a as GolemPhase, bricks: b as number, timer: c as number, ramp: 0, target: null, ...fineOf(d) };
     case 'belt': return { ...base, kind, path: numbers(a), items: numbers(b), rev: c as number, pathRev: d as number, wares: [...String(e ?? '')].map(Number) };
     case 'hopper': return { ...base, kind, timer: 0 };
-    case 'fan': case 'bench': return { ...base, kind };
+    case 'fan': case 'bench': case 'treadmill': return { ...base, kind };
     default: return {
       ...base, kind, bricks: a as number, ...fineOf(b), out: { bricks: c as number, ...fineOf(d) }, clay: e as number, heat: f as number,
       speed: h as number, on: i === 1, note: j as number, level: k as number, timer: 0, air: [],
@@ -117,6 +117,7 @@ export function parseCommand(v: unknown, playerId: string): Command | null {
     case 'cutBelt': return finite(c.machineId) && finite(c.at) ? { type: 'cutBelt', playerId, machineId: c.machineId, at: c.at } : null;
     case 'stopTraining': return { type: 'stopTraining', playerId };
     case 'lift': return finite(c.pos) ? { type: 'lift', playerId, pos: clamp(c.pos, 0, 1) } : null;
+    case 'stride': return finite(c.speed) ? { type: 'stride', playerId, speed: clamp(c.speed, 0, TREADMILL.maxSpeed) } : null;
     case 'fillMold': case 'takeBricks': case 'remove': case 'startTraining': case 'use': case 'store': case 'improve':
       return finite(c.machineId) ? { type: c.type, playerId, machineId: c.machineId } : null;
     case 'blow': return c.machineId === null || finite(c.machineId) ? { type: 'blow', playerId, machineId: c.machineId } : null;

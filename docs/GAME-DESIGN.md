@@ -2,7 +2,7 @@
 
 ## Das Spiel in einem Satz
 
-Du startest mit einer Lehmschale auf einer leeren Ebene am Euphrat und baust Block für Block den Turm von Babel, erst von Hand, am Ende mit einer lärmenden Fabrik, die Ziegel durch die Luft schießt.
+Du startest mit einem kleinen Topf Lehm auf einer leeren Ebene am Euphrat und baust Block für Block den Turm von Babel, erst von Hand, am Ende mit einer lärmenden Fabrik, die Ziegel durch die Luft schießt.
 
 ## Was das Vorbild gut macht
 
@@ -20,7 +20,7 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 
 | Vorbild | Bei uns | Phase |
 | --- | --- | --- |
-| Lehmschale am Nil | Lehmschale am Euphrat | Alpha |
+| Lehmschale am Nil | Kleiner Lehmtopf am Euphrat, später ein großer Eimer | Alpha |
 | Formen, Trocknen, Anpusten mit rechter Maustaste | gleich | Alpha |
 | Ziegel tragen und auf der leuchtenden Schicht setzen | gleich, Blaupause des Turms | Alpha |
 | Münzen pro Stein, höhere Schichten zahlen mehr | gleich, Währung Schekel | Alpha |
@@ -28,7 +28,7 @@ Die Angaben zum Vorbild stammen von der Steam-Seite, deren Screenshots und Fan-G
 | Hammer mit Blaupausen-Menü | gleich | Alpha |
 | Ventilator, Lehmtrichter, Ziegelkiste | Palmwedel-Fächer, Lehmtrichter, Ziegelkiste | Alpha |
 | Shabti mit Kraft, Tempo, Ausdauer, Geschick | Lehmlinge: kleine Golems, die du selbst aus Lehm formst | Alpha: einfacher Träger, später Werte und Berufe |
-| Fitnessgeräte für Kraft und Tempo | Hantelbank mit Minispiel für Kraft, Tempo weiter als Kauf-Upgrade | Alpha |
+| Fitnessgeräte für Kraft und Tempo | Hantelbank mit Minispiel für Kraft, Laufband mit schnellem Tippen für Tempo, beides zusätzlich zum Kauf-Upgrade | Alpha |
 | Förderbänder, Rampen, Sortierer, Trolley | Bänder in einem Zug verlegt, auch die Treppe hinauf. Rest später, dazu Aufzug an der Rampe | Fabrik |
 | Wasserrad, Tretrad, Kurbel, Wellen mit Drehzahl und Belastung | gleich | Fabrik |
 | Schwimmbagger, Schlammrad | Lehmbagger, Schöpfwerk | Fabrik |
@@ -103,6 +103,12 @@ Die Handarbeit ist dabei nur als Zeitmodell gerechnet, nicht Schritt für Schrit
 
 Echte Menschen spielen anders. Diese Zahlen ersetzen das Ausprobieren nicht.
 
+Die Tabelle stammt aus der Zeit vor den Einzelformen und muss neu gemessen werden.
+
+### Lehm und Formen
+
+Lehm wird in Gramm gerechnet. In eine Form passen genau 600 g, daraus wird ein Ziegel. Am Anfang stehen neun Formen da, drei mal drei. Der kleine Topf fasst 1,2 kg, also zwei Formen. Das Upgrade „Großer Eimer“ ersetzt ihn durch einen sichtbar größeren Eimer mit 6 kg für zehn Formen. Beide sind mit zwei Schaufeln voll. Fächer, Kiste und Trichter reichen so weit, dass jeder von ihnen alle neun Formen vom Start erreichen kann.
+
 ### Förderbänder
 
 Ein Band ist eine Linie, die man mit gehaltener Maustaste zieht, auch im Laufen. Es kostet pro Meter. Am Anfang nimmt es Ziegel aus einer Kiste im Umkreis, am Ende füllt es eine Kiste oder bleibt offen. An offenen Enden bedienen sich Spieler und Lehmlinge. Auf der Wendeltreppe wächst das Band mit dem Turm mit, indem man es verlängert. Lehmlinge bleiben dann oben, solange dort Ziegel ankommen. Rot heißt Stau. Zum Zusammenführen, Verteilen, Sortieren und Stapeln stellt man einen Knoten zwischen zwei Bänder.
@@ -124,7 +130,11 @@ Bewusst einfacher als im Vorbild: Niemand ermüdet durch Hitze. Schatten, Tee, W
 
 ### Hantelbank
 
-Eine Bank steht von Anfang an fest neben den ersten Formen, rechts, wenn man vom Fluss zum Turm schaut. Sie kostet nichts, lässt sich nicht abreißen und ist nicht im Baumenü. Früher gekaufte Bänke bleiben stehen. Eine Nadel läuft über eine Leiste. Linksklick setzt den Spieler auf die Bank, Rechtsklick lässt ihn aufstehen. Die Leertaste im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Zwischen den Zügen gibt es keine Pause, das goldene Feld springt sofort weiter. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt. Laufband und Königliches Laufband funktionieren genauso und trainieren das Tempo.
+Eine Bank steht von Anfang an fest neben den ersten Formen, rechts, wenn man vom Fluss zum Turm schaut. Sie kostet nichts, lässt sich nicht abreißen und ist nicht im Baumenü. Früher gekaufte Bänke bleiben stehen. Eine Nadel läuft über eine Leiste. Linksklick legt den Spieler rücklings auf die Bank, Rechtsklick lässt ihn aufstehen. Die Leertaste im goldenen Feld zählt als Zug, die Mitte gibt doppelt so viele XP wie der Rand. Treffer in Folge erhöhen Combo und XP, machen die Nadel aber schneller. Daneben setzt die Combo auf null. Zwischen den Zügen gibt es keine Pause, das goldene Feld springt sofort weiter. Jede der 10 Stufen trägt einen Ziegel mehr, zusätzlich zum Kauf-Upgrade „Kraft“. Ohne Training trägt man nur einen Ziegel, damit sich die Bank von Anfang an lohnt. Die Kraft gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt.
+
+### Laufband
+
+Ein Laufband steht fest neben der Hantelbank und ist wie sie weder zu kaufen noch abzureißen. Linksklick stellt den Spieler aufs Band. Jeder Tastendruck auf W oder S ist ein Schritt und beschleunigt es, ohne Schritte wird es langsamer. Ein Schritt gibt 1 XP, ab 4 m/s sind es 2. Gedrückt halten zählt nicht. Leertaste, Q oder Rechtsklick steigen ab. Jede der 10 Stufen macht den Spieler 10 % schneller, zusätzlich zum Kauf-Upgrade „Tempo“. Ohne Training ist man bewusst langsam. Auch das Tempo gehört dem Spieler, nicht der Gruppe. Die Werte sind geschätzt und noch nicht im Spielverlauf erprobt. Turnzeug und Ruheliege erhöhen die XP wie an der Bank. Das Königliche Laufband aus dem Baumenü spielt sich genauso und gibt 2,5-mal so viele XP.
 
 ## Name
 

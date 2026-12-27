@@ -2,7 +2,7 @@ import './style.css';
 import { blockValue, type ItemKind, type MachineKind } from '../data/balance';
 import { adminSheet, type AdminCallbacks } from './admin';
 import type { AdminOptions } from '../admin';
-import { ad, items, num, st, t } from '../i18n/de';
+import { ad, items, num, st, t, weight } from '../i18n/de';
 import { goldLimit } from '../sim/stations';
 import { BLOCK_HEIGHT } from '../sim/blueprint';
 import { carryLimit, clayLimit, price } from '../sim/commands';
@@ -124,7 +124,7 @@ export class Ui {
     this.gold.hidden = g.gold === 0 && !g.machines.some((m) => m.kind === 'sieve' || m.kind === 'cradle' || m.kind === 'coffer' || m.kind === 'crucible');
     this.set(this.gold, st.gold(num(g.gold), num(goldLimit(g))));
     this.set(this.carry, p.bricks > 0 || p.clay === 0
-      ? `${t.carrying}: ${p.bricks} / ${carryLimit(g, p)}` : `${t.clay}: ${p.clay} / ${clayLimit(g)}`);
+      ? `${t.carrying}: ${p.bricks} / ${carryLimit(g, p)}` : `${t.clay}: ${weight(p.clay)} / ${weight(clayLimit(g))}`);
 
     const [action, info, bar] = [...this.prompt.children] as HTMLElement[];
     this.set(action, tool ? tool.action : buildMode ? `${items[buildMode].name}: ${t.actions.build}` : aim?.action ?? '');
@@ -134,7 +134,7 @@ export class Ui {
     this.cross.classList.toggle('on', !!aim?.command || !!aim?.canBlow);
 
     const hint = this.currentHint(g, p);
-    this.hint.hidden = !hint || buildMode !== null || p.lift !== null;
+    this.hint.hidden = !hint || buildMode !== null || p.lift !== null || p.run !== null;
     if (hint) this.set(this.hint, hint);
     this.shop?.refresh(g);
   }

@@ -76,7 +76,7 @@ function pourClay(g: Game, m: Station) {
   // Haufen zuletzt, damit erst die Maschinen versorgt sind
   const near = g.machines.filter((o) => o !== m && dist(o, m) <= rangeOf(m) && clayRoom(o) > 0);
   const to = near.find((o) => o.kind !== 'clayPile') ?? near[0];
-  if (to) (to as Mold | Station).clay++;
+  if (to) (to as Mold | Station).clay += Math.min(CLAY.perMold, clayRoom(to));
   return !!to;
 }
 
@@ -210,15 +210,15 @@ export function updateStation(g: Game, m: Station, dt: number, reserved: Set<num
       if (m.clay < STATIONS.rack.clay!) return;
       m.heat += (dt * drySpeed(g, m)) / MOLD.dryTime;
       if (m.heat < 1) return;
-      addBricks(m.out, 0, m.clay);
+      addBricks(m.out, 0, Math.floor(m.clay / CLAY.perMold));
       m.clay = m.heat = 0;
       for (const p of Object.values(g.players)) if (p.blowing === m.id) p.blowing = null;
       g.events.push({ type: 'moldReady', x: m.x, z: m.z });
       return;
     }
     case 'press':
-      m.on = m.clay > 0 && m.out.bricks < capacityOf(m);
-      if (m.on && ticks(m, dt, workRate(g, m))) { m.clay--; addBricks(m.out, 0); }
+      m.on = m.clay >= CLAY.perMold && m.out.bricks < capacityOf(m);
+      if (m.on && ticks(m, dt, workRate(g, m))) { m.clay -= CLAY.perMold; addBricks(m.out, 0); }
       return;
     case 'mudWheel': case 'dredge': {
       const rate = workRate(g, m);
@@ -228,9 +228,9 @@ export function updateStation(g: Game, m: Station, dt: number, reserved: Set<num
     }
     case 'sieve': case 'cradle': {
       const rate = workRate(g, m);
-      m.on = m.clay > 0 && rate > 0 && g.gold < goldLimit(g);
+      m.on = m.clay >= CLAY.perMold && rate > 0 && g.gold < goldLimit(g);
       if (!m.on || !ticks(m, dt, rate)) return;
-      m.clay--;
+      m.clay -= CLAY.perMold;
       g.gold = Math.min(goldLimit(g), g.gold + STATIONS[m.kind].batch!);
       return;
     }

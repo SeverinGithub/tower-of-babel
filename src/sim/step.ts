@@ -55,8 +55,8 @@ export function step(g: Game, dt = TICK) {
       m.timer += dt;
       if (m.timer < HOPPER.interval) continue;
       m.timer = 0;
-      const mold = g.machines.find((o): o is Mold | Station => dist(m, o) <= HOPPER.radius && o.kind !== 'clayPile' && clayRoom(o) > 0);
-      if (mold) mold.clay++;
+      const to = g.machines.find((o): o is Mold | Station => dist(m, o) <= HOPPER.radius && o.kind !== 'clayPile' && clayRoom(o) > 0);
+      if (to) to.clay += Math.min(CLAY.perMold, clayRoom(to));
     } else if (m.kind === 'crate') {
       m.timer += dt;
       if (m.timer < CRATE.interval) continue;

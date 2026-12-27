@@ -8,8 +8,9 @@ import { beltEnd, beltLength, beltStart, drawBelt, jamStart, updateBelt } from '
 import { step, TICK } from '../src/sim/step';
 import { movePlayer } from '../src/sim/movement';
 import { stairGoal, stairStart } from '../src/sim/stairs';
-import { BELT, BENCH_SPOT, FOOTPRINT, PLAYER, TRAINING, type MachineKind } from '../src/data/balance';
+import { BELT, BENCH_SPOT, CLAY, FOOTPRINT, MOLD, PLAYER, TRAINING, TREADMILL, TREADMILL_SPOT, type MachineKind } from '../src/data/balance';
 import { updateLift, xpForNext } from '../src/sim/training';
+import { tempoXpForNext, updateRun } from '../src/sim/treadmill';
 
 const run = (g: Game, seconds: number) => {
   for (let i = 0; i < seconds / TICK; i++) { step(g); g.events.length = 0; }
@@ -91,29 +92,64 @@ describe('Handarbeit', () => {
     const p = g.players.p1;
     const mold = g.machines[0] as Mold;
     p.z = 27; // am Ufer
+    p.training.level = 2; // zwei Ziegel tragen können, egal wie stark man anfängt
     const cmd = (c: object) => execute(g, { playerId: 'p1', ...c } as never);
-    for (let i = 0; i < 3; i++) expect(cmd({ type: 'scoop' })).toBe(true);
-    expect(cmd({ type: 'scoop' })).toBe(false);
+    const second = g.machines[1] as Mold;
+    for (let i = 0; i < 2; i++) expect(cmd({ type: 'scoop' })).toBe(true);
+    expect([cmd({ type: 'scoop' }), p.clay]).toEqual([false, 1200]);
     expect(cmd({ type: 'fillMold', machineId: mold.id })).toBe(true);
+    expect([p.clay, mold.clay]).toEqual([600, 600]);
+    expect(cmd({ type: 'fillMold', machineId: mold.id })).toBe(false); // voll
+    expect(cmd({ type: 'fillMold', machineId: second.id })).toBe(true);
     expect(cmd({ type: 'takeBricks', machineId: mold.id })).toBe(false);
     run(g, 20.1);
     expect(cmd({ type: 'takeBricks', machineId: mold.id })).toBe(true);
-    expect(p.bricks).toBe(3);
+    expect(p.bricks).toBe(1);
+    expect(cmd({ type: 'takeBricks', machineId: second.id })).toBe(true);
     const spot = g.tower.nearestFree(0, -40)!;
     expect(cmd({ type: 'placeBlock', blockId: spot.id })).toBe(false); // zu weit weg
     Object.assign(p, { x: spot.x, z: spot.z + 4 });
     expect(cmd({ type: 'placeBlock', blockId: spot.id })).toBe(true);
     expect(cmd({ type: 'placeBlock', blockId: spot.id })).toBe(false); // schon besetzt
-    expect([g.shekel, p.bricks, g.tower.count]).toEqual([4, 2, 1]);
+    expect([g.shekel, p.bricks, g.tower.count]).toEqual([4, 1, 1]);
+  });
+
+  it('beginnt mit neun Formen, von denen man jede einzeln ansehen kann', () => {
+    const g = newGame(), p = g.players.p1, molds = g.machines.filter((m) => m.kind === 'mold');
+    expect(molds.length).toBe(9);
+    const eye = { x: 0, y: 1.6, z: 20.3 };
+    for (const m of molds) {
+      const d = { x: m.x - eye.x, y: 0.3 - eye.y, z: m.z - eye.z }, l = Math.hypot(d.x, d.y, d.z);
+      if (l < PLAYER.reach) expect(computeAim(g, p, eye, { x: d.x / l, y: d.y / l, z: d.z / l }).machine).toBe(m);
+    }
+  });
+
+  it('fasst mit dem großen Eimer 6 kg, genug für alle neun Formen', () => {
+    const g = newGame(), p = g.players.p1;
+    g.shekel = 40;
+    p.z = 27;
+    expect(execute(g, { type: 'buyUpgrade', playerId: 'p1', kind: 'bowl' })).toBe(true);
+    while (execute(g, { type: 'scoop', playerId: 'p1' }));
+    expect(p.clay).toBe(6000);
+    p.z = 24.5;
+    for (const m of g.machines) if (m.kind === 'mold') expect(execute(g, { type: 'fillMold', playerId: 'p1', machineId: m.id })).toBe(true);
+    expect(p.clay).toBe(600);
+  });
+
+  it('lässt den Spieler zwischen den Formen zum Fluss durch', () => {
+    const g = newGame(), p = g.players.p1;
+    Object.assign(p, { x: 1.25, z: 20, yaw: Math.PI });
+    for (let i = 0; i < 180; i++) movePlayer(g, p, { forward: 1, right: 0, run: false, jump: false }, 1 / 60);
+    expect(p.z).toBeGreaterThan(29);
   });
 
   it('trocknet beim Anpusten dreimal so schnell', () => {
     const g = newGame();
     const mold = g.machines[1] as Mold;
-    mold.clay = 3;
+    mold.clay = CLAY.perMold;
     execute(g, { type: 'blow', playerId: 'p1', machineId: mold.id });
     run(g, 5.5);
-    expect(mold.bricks).toBe(3);
+    expect(mold.bricks).toBe(MOLD.bricks);
   });
 
   it('schiebt den Spieler nach oben, wenn unter ihm gebaut wird', () => {
@@ -148,11 +184,12 @@ describe('Kaufen', () => {
     expect(build(0, TOWER.z)).toBe(false); // auf dem Turm
     expect(build(0, 40)).toBe(false); // im Wasser
     expect(build(0, 24.5)).toBe(false); // besetzt
-    expect(build(4.8, 24.5)).toBe(true);
-    expect(g.shekel).toBe(85);
-    expect(price(g, 'mold')).toBe(17);
+    expect(build(-5, 24.5)).toBe(true);
+    expect(g.shekel).toBe(95);
+    for (const z of [22, 19.5, 27]) expect(build(-5, z)).toBe(true);
+    expect([g.shekel, price(g, 'mold')]).toEqual([79, 6]);
     execute(g, { type: 'remove', playerId: 'p1', machineId: g.machines.at(-1)!.id });
-    expect(g.shekel).toBe(92);
+    expect(g.shekel).toBe(82);
   });
 });
 
@@ -238,7 +275,7 @@ describe('Hantelbank', () => {
     start();
     p.training.xp = xpForNext(0) - 1;
     pull(g, 0);
-    expect([p.training.level, carryLimit(g, p)]).toEqual([1, 4]);
+    expect([p.training.level, carryLimit(g, p)]).toEqual([1, PLAYER.carry + 1]);
     p.training = { level: TRAINING.maxLevel - 1, xp: xpForNext(TRAINING.maxLevel - 1) - 1 };
     pull(g, 0);
     expect([p.training.level, p.lift]).toEqual([TRAINING.maxLevel, null]);
@@ -264,6 +301,77 @@ describe('Hantelbank', () => {
     expect(execute(g, { type: 'startTraining', playerId: 'p2', machineId })).toBe(false);
     execute(g, { type: 'remove', playerId: 'p2', machineId });
     expect(p.lift).toBe(null);
+  });
+});
+
+describe('Laufband', () => {
+  const gym = () => {
+    const g = newGame(), p = g.players.p1, mill = g.machines.find((m) => m.kind === 'treadmill')!;
+    Object.assign(p, { x: mill.x, z: mill.z - 2 });
+    return { g, p, mill, start: (playerId = 'p1') => execute(g, { type: 'startTraining', playerId, machineId: mill.id }) };
+  };
+  /** Tippt `rate`-mal pro Sekunde. */
+  const tap = (g: Game, rate: number, seconds: number) => {
+    const p = g.players.p1;
+    for (let i = 0; i < rate * seconds; i++) {
+      updateRun(p, 1 / rate);
+      execute(g, { type: 'stride', playerId: 'p1', speed: p.run!.speed });
+    }
+  };
+
+  it('steht fest neben der Hantelbank und lässt sich ansehen und betreten', () => {
+    const { g, p, mill } = gym();
+    g.shekel = 10_000;
+    expect(Math.hypot(mill.x - BENCH_SPOT.x, mill.z - BENCH_SPOT.z)).toBeLessThan(3);
+    expect(price(g, 'treadmill')).toBe(null);
+    expect(execute(g, { type: 'remove', playerId: 'p1', machineId: mill.id })).toBe(false);
+    const aim = computeAim(g, p, { x: p.x, y: 0.7, z: p.z }, { x: 0, y: 0, z: 1 });
+    expect([aim.machine, aim.info]).toEqual([mill, 'Tempo 0 von 10']);
+    expect(execute(g, aim.command!)).toBe(true);
+  });
+
+  it('wird durch Tippen schneller, bremst ohne Schritte und gibt schnell mehr XP', () => {
+    const { g, p, start } = gym();
+    start();
+    tap(g, 2, 3);
+    expect(p.run!.speed).toBeLessThan(TREADMILL.fast);
+    expect(p.tempo.xp).toBe(6);
+    tap(g, 8, 4);
+    expect(p.run!.speed).toBeGreaterThan(TREADMILL.fast);
+    expect(p.run!.speed).toBeLessThanOrEqual(TREADMILL.maxSpeed);
+    const { xp } = p.tempo, level = p.tempo.level;
+    execute(g, { type: 'stride', playerId: 'p1', speed: p.run!.speed });
+    expect([p.tempo.level, p.tempo.xp]).toEqual([level, xp + 2]);
+    updateRun(p, 10);
+    expect(p.run!.speed).toBeLessThan(0.01);
+  });
+
+  it('macht pro Stufe schneller und hört bei der letzten auf', () => {
+    const { g, p, start } = gym();
+    const walk = () => {
+      Object.assign(p, { x: 30, z: 20, yaw: 0 });
+      movePlayer(g, p, { forward: 1, right: 0, run: false, jump: false }, 0.1);
+      return 20 - p.z;
+    };
+    const before = walk();
+    p.tempo.level = 5;
+    expect(walk() / before).toBeCloseTo(1 + 5 * TREADMILL.speedPerLevel);
+    Object.assign(p, { x: TREADMILL_SPOT.x, z: TREADMILL_SPOT.z - 2 });
+    p.tempo = { level: TREADMILL.maxLevel - 1, xp: tempoXpForNext(TREADMILL.maxLevel - 1) - 1 };
+    start();
+    execute(g, { type: 'stride', playerId: 'p1', speed: 0 });
+    expect([p.tempo.level, p.run]).toEqual([TREADMILL.maxLevel, null]);
+    expect(start()).toBe(false);
+  });
+
+  it('hat nur Platz für einen und lässt absteigen', () => {
+    const { g, p, start } = gym();
+    g.players.p2 = { ...newPlayer('p2'), x: p.x, z: p.z };
+    start();
+    expect(start('p2')).toBe(false);
+    expect(execute(g, { type: 'stopTraining', playerId: 'p1' })).toBe(true);
+    expect(p.run).toBe(null);
+    expect(start('p2')).toBe(true);
   });
 });
 
@@ -344,7 +452,7 @@ describe('Förderbänder', () => {
     run(g, 20);
     const before = belt.items.length;
     expect(execute(g, { type: 'takeBricks', playerId: 'p1', machineId: belt.id })).toBe(true);
-    expect([p.bricks, belt.items.length]).toEqual([3, before - 3]);
+    expect([p.bricks, belt.items.length]).toEqual([PLAYER.carry, before - PLAYER.carry]);
     const money = g.shekel, length = beltLength(belt);
     expect(execute(g, { type: 'cutBelt', playerId: 'p1', machineId: belt.id, at: length - 4 })).toBe(true);
     expect([beltLength(belt), g.shekel]).toEqual([length - 4, money + 6]);
@@ -422,7 +530,49 @@ describe('Spielstand', () => {
     bench.x = -5.8;
     const g = deserialize(JSON.stringify({ ...JSON.parse(serialize(a)), version: 6 }));
     expect(g.machines.filter((m) => m.kind === 'bench').map((m) => [m.id, m.x, m.z])).toEqual([[bench.id, BENCH_SPOT.x, BENCH_SPOT.z]]);
-    expect(g.nextId).toBe(a.nextId);
+    expect(new Set(g.machines.map((m) => m.id)).size).toBe(g.machines.length);
+  });
+
+  it('stellt in Version 7 das Laufband dazu, auch wenn sein Platz verbaut ist', () => {
+    for (const blocked of [false, true]) {
+      const a = newGame();
+      a.machines = a.machines.filter((m) => m.kind !== 'treadmill');
+      if (blocked) add(a, 'crate', TREADMILL_SPOT.x, TREADMILL_SPOT.z);
+      const old = JSON.parse(serialize(a));
+      old.version = 7;
+      delete old.players.p1.tempo;
+      delete old.players.p1.run;
+      const g = deserialize(JSON.stringify(old)), mills = g.machines.filter((m) => m.kind === 'treadmill');
+      expect(mills.length).toBe(1);
+      expect(mills[0].x === TREADMILL_SPOT.x && mills[0].z === TREADMILL_SPOT.z).toBe(!blocked);
+      for (const m of g.machines) {
+        if (m !== mills[0]) expect(Math.hypot(m.x - mills[0].x, m.z - mills[0].z)).toBeGreaterThanOrEqual(FOOTPRINT[m.kind] + FOOTPRINT.treadmill);
+      }
+      expect(g.machines.find((m) => m.kind === 'bench')).toEqual(a.machines.find((m) => m.kind === 'bench'));
+      expect([g.players.p1.tempo, g.players.p1.run]).toEqual([{ level: 0, xp: 0 }, null]);
+      expect(new Set(g.machines.map((m) => m.id)).size).toBe(g.machines.length);
+    }
+  });
+
+  it('macht in Version 8 aus jeder Form drei und rechnet Lehm in Gramm um', () => {
+    const a = newGame();
+    a.machines = a.machines.filter((m) => m.kind !== 'mold');
+    for (const x of [-2.4, 0, 2.4]) a.machines.push(newMachine(a.nextId++, 'mold', x, 24.5, 0, x ? 0 : 17));
+    const [full, ready, part] = a.machines.filter((m): m is Mold => m.kind === 'mold');
+    Object.assign(full, { clay: 3, dry: 0.5 });
+    ready.bricks = 2;
+    part.clay = 1;
+    a.players.p1.clay = 3;
+    const old = { ...JSON.parse(serialize(a)), version: 8 };
+    for (const k of ['kinds', 'gold', 'pep']) delete old[k]; // Diese Fassung kannte die Gebäude noch nicht
+    const g = deserialize(JSON.stringify(old));
+    const molds = g.machines.filter((m): m is Mold => m.kind === 'mold');
+    const sum = (f: (m: Mold) => number) => molds.reduce((n, m) => n + f(m), 0);
+    expect([molds.length, sum((m) => m.clay), sum((m) => m.bricks), sum((m) => m.paid)]).toEqual([9, 4 * 600, 2, 17]);
+    expect(molds.filter((m) => m.dry === 0.5 && m.clay === 600).length).toBe(3);
+    expect(g.players.p1.clay).toBe(1200);
+    molds.forEach((m, i) => molds.slice(i + 1).forEach((o) => expect(Math.hypot(m.x - o.x, m.z - o.z)).toBeGreaterThanOrEqual(2 * FOOTPRINT.mold)));
+    expect(serialize(deserialize(serialize(g)))).toBe(serialize(g));
   });
 
   it('ist nach Speichern und Laden derselbe und läuft gleich weiter', () => {

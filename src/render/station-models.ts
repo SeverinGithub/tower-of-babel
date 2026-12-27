@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { StationKind } from '../data/buildings';
 import { CELL, isMonument, monumentCells } from '../sim/monuments';
+import { treadmillBody } from './treadmill';
 import { box, merge, tint } from './world';
 
 type G = THREE.BufferGeometry;
@@ -123,7 +124,7 @@ const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'l
   chisel: () => [box(1.3, 0.5, 0.8, 0, 0.25, 0, ROCK), box(0.7, 0.45, 0.5, -0.15, 0.72, 0, STONE), beam([0.35, 0.55, 0.1], [0.55, 0.95, 0.1], 0.06, INK), beam([0.45, 0.56, -0.2], [0.7, 0.62, 0.3], 0.07, WOOD), box(0.24, 0.16, 0.16, 0.7, 0.64, 0.3, DARK)],
   scaffold: () => scaffold(1.1), wideScaffold: () => scaffold(2.2),
   lift: () => [box(1.7, 0.16, 1.7, 0, 0.08, 0, ROCK), ...legs(0.65, 0.65, 4.2, 0.13, DARK), ...[1.2, 2.5, 3.8].flatMap((y) => [box(1.4, 0.09, 0.09, 0, y, 0.65, WOOD), box(1.4, 0.09, 0.09, 0, y, -0.65, WOOD), box(0.09, 0.09, 1.4, 0.65, y, 0, WOOD), box(0.09, 0.09, 1.4, -0.65, y, 0, WOOD)]), box(1.6, 0.14, 1.6, 0, 4.25, 0, WOOD), box(1, 0.1, 1, 0, 0.5, 0, PALE)],
-  treadmill: () => mill(WOOD, DARK, ROPE), royalMill: () => mill(GOLD, BLUE, RED),
+  royalMill: () => [treadmillBody(true)],
   tea: () => [cyl(0.3, 0.34, 0.6, 0, 0.3, 0, WOOD), cyl(0.45, 0.45, 0.05, 0, 0.63, 0, GOLD, 18), pot(0.13, 0, 0, TEAL, 0.65), ...[0, 2.1, 4.2].map((a) => cyl(0.07, 0.05, 0.1, Math.cos(a) * 0.3, 0.7, Math.sin(a) * 0.3, WHITE))],
   awning: () => [...legs(1.2, 1, 2.2, 0.1), ...[0, 1, 2, 3, 4].map((i) => box(0.56, 0.06, 2.4, (i - 2) * 0.56, 2.25 + (i % 2) * 0.02, 0, i % 2 ? WHITE : RED)), box(2, 0.12, 0.9, 0, 0.25, 0, PALE), ...legs(0.85, 0.35, 0.22, 0.1)],
   hearth: () => [cyl(0.8, 0.85, 0.3, 0, 0.15, 0, ROCK, 14), ...[0, 1, 2, 3].map((i) => cone(0.18, 0.45, Math.cos(i * 1.57) * 0.25, 0.45, Math.sin(i * 1.57) * 0.25, FIRE, 6)), ...[0, 2.1, 4.2].map((a) => beam([Math.cos(a) * 0.75, 0.2, Math.sin(a) * 0.75], [0, 1.6, 0], 0.07, DARK)), cyl(0.4, 0.3, 0.38, 0, 0.88, 0, INK, 16), cyl(0.36, 0.36, 0.03, 0, 1.07, 0, POT, 16)],
@@ -151,9 +152,6 @@ const MODELS: Record<Exclude<StationKind, 'gate' | 'procession' | 'gardens' | 'l
 };
 function scaffold(w: number) {
   return [...legs(w - 0.1, 1, 2.4, 0.12, DARK), box(w * 2, 0.12, 2.2, 0, 2.44, 0, PALE), beam([-w + 0.1, 0.2, 1], [w - 0.1, 2.2, 1], 0.08, WOOD), beam([w - 0.1, 0.2, -1], [-w + 0.1, 2.2, -1], 0.08, WOOD), ...[-1, 1].map((z) => box(w * 2, 0.09, 0.09, 0, 1.2, z, WOOD))];
-}
-function mill(frame: number, dark: number, band: number) {
-  return [box(1, 0.16, 2, 0, 0.18, 0, dark), box(0.8, 0.06, 1.9, 0, 0.29, 0, band), ...[-0.95, 0.95].map((z) => rollX(0.15, 0.98, 0, 0.2, z, frame)), ...[-0.5, 0.5].map((x) => box(0.09, 1.2, 0.09, x, 0.7, -0.85, frame)), box(1.1, 0.1, 0.12, 0, 1.3, -0.85, frame)];
 }
 
 /** Grundriss eines Monuments, solange noch keine Ziegel liegen. */

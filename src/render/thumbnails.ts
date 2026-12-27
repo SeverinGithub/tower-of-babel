@@ -19,11 +19,11 @@ export function thumbnails(geometry: (kind: MachineKind) => THREE.BufferGeometry
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc99a5e, 1.7), sun);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true }), stone = new THREE.MeshLambertMaterial({ color: 0xd3a566 });
   const cell = new THREE.BoxGeometry(CELL * 0.94, CELL * 0.94, CELL * 0.94), bounds = new THREE.Box3(), ball = new THREE.Sphere();
-  for (const kind of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'belt', ...STATION_KINDS] as MachineKind[]) {
+  for (const kind of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'treadmill', 'belt', ...STATION_KINDS] as MachineKind[]) {
     const root = new THREE.Group(), geo = geometry(kind);
     if (!geo) continue;
     root.add(new THREE.Mesh(geo, material));
-    const mover = kind in { mold: 1, fan: 1, crate: 1, hopper: 1, golem: 1, bench: 1, belt: 1 } ? null : stationMover(kind as (typeof STATION_KINDS)[number]);
+    const mover = kind in { mold: 1, fan: 1, crate: 1, hopper: 1, golem: 1, bench: 1, treadmill: 1, belt: 1 } ? null : stationMover(kind as (typeof STATION_KINDS)[number]);
     if (mover) { const m = new THREE.Mesh(mover.geo, material); m.position.set(...mover.at); root.add(m); }
     if (isMonument(kind)) for (const [x, y, z] of monumentCells(kind)) {
       const m = new THREE.Mesh(cell, stone);

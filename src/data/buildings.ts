@@ -33,7 +33,9 @@ export interface Spec {
   range?: number;
   /** Zeit pro Arbeitsschritt und Menge pro Schritt. */
   interval?: number; batch?: number;
-  capacity?: number; clay?: number;
+  capacity?: number;
+  /** Platz für Lehm in Gramm. 600 g ergeben einen Ziegel, siehe CLAY.perMold. */
+  clay?: number;
   /** Trockner: Tempo, das dazukommt. */
   dry?: number;
 }
@@ -42,12 +44,12 @@ const S = <T extends Record<string, Spec>>(v: T) => v as { [K in keyof T]: Spec 
 
 export const STATIONS = S({
   // Lehm und Formen
-  rack: { cat: 'clay', base: 60, growth: 1.12, max: 60, unlock: 60, r: 1.35, eye: 0.7, clay: 12 },
+  rack: { cat: 'clay', base: 60, growth: 1.12, max: 60, unlock: 60, r: 1.35, eye: 0.7, clay: 7200 },
   sunstone: { cat: 'clay', base: 700, growth: 1.35, max: 16, unlock: 200, r: 0.8, eye: 1.6, range: 7, dry: 0.8, levels: true },
-  clayPile: { cat: 'clay', base: 100, growth: 1.2, max: 30, unlock: 400, r: 1.2, eye: 0.5, clay: 60, levels: true },
+  clayPile: { cat: 'clay', base: 100, growth: 1.2, max: 30, unlock: 400, r: 1.2, eye: 0.5, clay: 36000, levels: true },
   oven: { cat: 'clay', base: 900, growth: 1.35, max: 20, unlock: 800, r: 1.1, eye: 1, range: 3.6, dry: 3, levels: true },
   mudWheel: { cat: 'clay', base: 500, growth: 1.25, max: 16, unlock: 1500, r: 1.4, eye: 1.5, river: true, range: 7, interval: 1.1, drive: 'boost', stress: 4, levels: true },
-  press: { cat: 'clay', base: 2400, growth: 1.3, max: 16, unlock: 2000, r: 1.3, eye: 1.2, clay: 60, capacity: 60, interval: 0.7, drive: 'self', levels: true },
+  press: { cat: 'clay', base: 2400, growth: 1.3, max: 16, unlock: 2000, r: 1.3, eye: 1.2, clay: 36000, capacity: 60, interval: 0.7, drive: 'self', levels: true },
   bellows: { cat: 'clay', base: 900, growth: 1.25, max: 16, unlock: 3600, r: 0.9, eye: 0.8, range: 5, dry: 2, drive: 'shaft', stress: 4, levels: true },
   dredge: { cat: 'clay', base: 3000, growth: 1.5, max: 16, unlock: 6000, r: 1.8, eye: 1.6, river: true, range: 10, interval: 0.3, drive: 'shaft', stress: 10, levels: true },
 
@@ -84,9 +86,9 @@ export const STATIONS = S({
 
   // Gold
   coffer: { cat: 'gold', base: 150, growth: 1.2, max: 20, unlock: 5000, r: 0.7, eye: 0.5, capacity: 500 },
-  sieve: { cat: 'gold', base: 250, growth: 1.25, max: 16, unlock: 5000, r: 0.9, eye: 0.7, river: true, drive: 'hand', clay: 24, interval: 0.6, batch: 1, levels: true },
+  sieve: { cat: 'gold', base: 250, growth: 1.25, max: 16, unlock: 5000, r: 0.9, eye: 0.7, river: true, drive: 'hand', clay: 14400, interval: 0.6, batch: 1, levels: true },
   crucible: { cat: 'gold', base: 1500, growth: 1.4, max: 16, unlock: 5000, r: 1.1, eye: 1, drive: 'hand', interval: 1.6, capacity: 60, levels: true },
-  cradle: { cat: 'gold', base: 2500, growth: 1.4, max: 16, unlock: 9200, r: 1.3, eye: 1, drive: 'shaft', stress: 6, clay: 60, interval: 0.5, batch: 2, levels: true },
+  cradle: { cat: 'gold', base: 2500, growth: 1.4, max: 16, unlock: 9200, r: 1.3, eye: 1, drive: 'shaft', stress: 6, clay: 36000, interval: 0.5, batch: 2, levels: true },
 
   // Turm
   table: { cat: 'tower', base: 400, growth: 1.25, max: 4, unlock: 0, r: 0.9, eye: 0.8 },
@@ -104,8 +106,7 @@ export const STATIONS = S({
   ziggurat: { cat: 'monuments', base: 6000, growth: 1, max: 1, unlock: 10000, r: 6.6, eye: 1.5 },
 
   // Ausruhen und Trainieren
-  treadmill: { cat: 'rest', base: 60, growth: 1.15, max: 16, unlock: 0, r: 1.1, eye: 0.7 },
-  royalMill: { cat: 'rest', base: 300, growth: 1.25, max: 16, unlock: 0, r: 1.1, eye: 0.7 },
+  royalMill: { cat: 'rest', base: 300, growth: 1.25, max: 16, unlock: 0, r: 1.2, eye: 0.7 },
   tea: { cat: 'rest', base: 10, growth: 1, max: 20, unlock: 0, r: 0.5, eye: 0.7 },
   awning: { cat: 'rest', base: 60, growth: 1.3, max: 16, unlock: 150, r: 1.5, eye: 1.4 },
   hearth: { cat: 'rest', base: 150, growth: 1.4, max: 6, unlock: 250, r: 0.9, eye: 0.7 },
@@ -135,7 +136,7 @@ export type StationKind =
   | 'coffer' | 'sieve' | 'crucible' | 'cradle'
   | 'table' | 'ramp' | 'chisel' | 'scaffold' | 'wideScaffold' | 'lift'
   | 'gate' | 'procession' | 'gardens' | 'lion' | 'ziggurat'
-  | 'treadmill' | 'royalMill' | 'tea' | 'awning' | 'hearth' | 'jar' | 'wardrobe' | 'lounger'
+  | 'royalMill' | 'tea' | 'awning' | 'hearth' | 'jar' | 'wardrobe' | 'lounger'
   | 'drum' | 'goat' | 'gong' | 'litter' | 'horn' | 'flinger' | 'catapult' | 'trebuchet' | 'ape' | 'storks' | 'idol';
 export const STATION_KINDS = Object.keys(STATIONS) as StationKind[];
 export const isStationKind = (k: string): k is StationKind => Object.hasOwn(STATIONS, k);

@@ -1,18 +1,20 @@
 import * as THREE from 'three';
-import { CLAY, CRATE, FAN, HOPPER, PLAYER, UPGRADES, type ItemKind, type MachineKind, type UpgradeKind } from './data/balance';
+import { CRATE, FAN, HOPPER, PLAYER, TREADMILL, UPGRADES, type ItemKind, type MachineKind, type UpgradeKind } from './data/balance';
 import { STATIONS, isStationKind } from './data/buildings';
 import { addGolems, applyAdmin, buildAll, fillHands, fillLayers, maxUpgrades, supplyAll, teleport, type AdminOptions } from './admin';
 import { ad, items, st, t } from './i18n/de';
 import { computeAim, onPlane, type Aim } from './input/aim';
 import { BeltTool } from './input/belt-tool';
 import { Controls } from './input/controls';
-import { sitOnBench } from './render/bench';
+import { LIE_TIME, lieOnBench } from './render/bench';
+import { BirdsView } from './render/birds-view';
 import { Effects } from './render/effects';
 import { Flights } from './render/flights';
 import { Hands } from './render/hands';
 import { thumbnails } from './render/thumbnails';
 import { MachinesView } from './render/machines-view';
 import { Sound } from './render/sound';
+import { runOnTreadmill } from './render/treadmill';
 import { TowerView } from './render/tower-view';
 import { PlayersView } from './render/players-view';
 import { World } from './render/world';
@@ -28,7 +30,9 @@ import { deserialize, serialize } from './sim/save';
 import { newGame, type Game, type Machine } from './sim/state';
 import { step, TICK } from './sim/step';
 import { updateLift } from './sim/training';
+import { updateRun } from './sim/treadmill';
 import { TrainingPanel } from './ui/training';
+import { TreadmillPanel } from './ui/treadmill';
 import { Ui, type CoopInfo } from './ui/ui';
 
 const query = new URLSearchParams(location.search);
@@ -120,7 +124,7 @@ const player = guest?.player ?? game.players.p1;
 // Gäste einer früheren Sitzung können noch im eigenen Spielstand stehen
 if (!guest) for (const id of Object.keys(game.players)) if (id !== player.id) delete game.players[id];
 player.blowing = null;
-player.lift = null;
+player.lift = player.run = null;
 // Als Gast gilt der Stand des Hosts, da gibt es nichts zu verwalten
 const admin: AdminOptions | null = adminWorld && !guest
   ? { money: true, gold: true, unlock: true, ...JSON.parse(localStorage.getItem(ADMIN_KEY) ?? '{}') } : null;
@@ -169,13 +173,20 @@ const world = new World();
 const tower = new TowerView(game);
 const machines = new MachinesView();
 const players = new PlayersView();
+const birds = new BirdsView();
 const effects = new Effects();
 const flights = new Flights();
 const hands = new Hands();
 const sound = new Sound();
 sound.volume = Number(localStorage.getItem(VOLUME_KEY) ?? 0.6);
-world.scene.add(tower.group, machines.group, players.group, effects.group, flights.group, camera);
+world.scene.add(tower.group, machines.group, players.group, birds.group, effects.group, flights.group, camera);
 camera.add(hands.group);
+birds.flocks.onTakeoff = (b) => {
+  if (mode === 'menu' || mode === 'finish') return;
+  const near = 1 - Math.hypot(b.x - player.x, player.y, b.z - player.z) / 22;
+  if (near > 0) sound.flutter(near);
+  effects.burst(b.x, 0.05, b.z, 3, 0xead2a2, 0.5, 0.06);
+};
 
 const preview = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(
   machines.geometry('mold'), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6 }));
@@ -194,9 +205,11 @@ let build: { kind: MachineKind; rot: number } | null = null;
 let speed = 1;
 let cooldown = 0;
 let finishTime = 0;
-/** Bank, auf der die Kamera sitzt, und wie weit sie dort angekommen ist (0 bis 1). */
+/** Gerät, auf dem die Kamera liegt oder läuft, und wie weit sie dort angekommen ist (0 bis 1). */
 let seatAt: Machine | null = null, seat = 0;
-/** Die Leertaste drückt die Hantel und soll nach dem letzten Zug nicht auch noch springen. */
+/** Gelaufene Meter auf dem Laufband, für das Wippen der Kamera. */
+let runWay = 0;
+/** Die Leertaste drückt die Hantel oder steigt vom Laufband und soll danach nicht auch noch springen. */
 let spaceUsed = false;
 let lookSpeed = Number(localStorage.getItem(LOOK_KEY) ?? 1);
 
@@ -204,7 +217,8 @@ const controls = new Controls(canvas);
 const beltTool = new BeltTool();
 const run = (c: Command) => guest ? guest.run(c) : execute(game, c);
 
-const training = new TrainingPanel();
+const training = new TrainingPanel(), treadmill = new TreadmillPanel();
+const inTraining = () => player.lift ?? player.run;
 
 /** Wechsel zwischen normalem Spiel und Admin-Welt. Der Knopf erscheint nur beim Entwickeln und in der Admin-Welt selbst. */
 const worldSwitch = guest || !(adminWorld || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) ? undefined : {
@@ -237,7 +251,7 @@ function setMode(m: Mode) {
   ui.close();
   ui.setHud(m === 'play' || m === 'shop' || m === 'admin');
   if (m === 'play') controls.enable(); else controls.disable();
-  if (m !== 'play' && player.lift) run({ type: 'stopTraining', playerId: player.id });
+  if (m !== 'play' && inTraining()) run({ type: 'stopTraining', playerId: player.id });
   if (m !== 'play' && player.blowing !== null) run({ type: 'blow', playerId: player.id, machineId: null });
   if (m === 'menu' || m === 'pause') {
     build = null;
@@ -251,6 +265,11 @@ function setMode(m: Mode) {
 controls.onUnlock = () => { if (mode === 'play') setMode('pause'); };
 
 const dir = new THREE.Vector3(), tmp = new THREE.Vector3();
+
+function confetti() {
+  const { x, y, z } = camera.position;
+  for (const c of [0xffc533, 0x6fc8f0, 0xe0694f, 0x8fc15a]) effects.burst(x + dir.x * 2.2, y - 0.1, z + dir.z * 2.2, 14, c, 1.7, 0.03, 1);
+}
 
 function handleEvents() {
   for (const e of game.events) {
@@ -308,12 +327,19 @@ function handleEvents() {
       case 'strengthUp': {
         if (e.by !== player.id) break;
         sound.layer();
-        training.levelUp(e.level, carryLimit(game, player), e.stat);
-        const { x, y, z } = camera.position;
-        for (const c of [0xffc533, 0x6fc8f0, 0xe0694f, 0x8fc15a]) effects.burst(x + dir.x * 2.2, y - 0.1, z + dir.z * 2.2, 14, c, 1.7, 0.03, 1);
+        training.levelUp(t.training.levelUp, t.training.levelUpText(e.level, carryLimit(game, player)));
+        confetti();
         save();
         break;
       }
+      case 'stride': if (e.by === player.id) sound.stride(e.fast); break;
+      case 'tempoUp':
+        if (e.by !== player.id) break;
+        sound.layer();
+        training.levelUp(t.treadmill.levelUp, t.treadmill.levelUpText(e.level, Math.round(e.level * TREADMILL.speedPerLevel * 100)));
+        confetti();
+        save();
+        break;
       case 'finished': sound.finish(); save(); setMode('finish'); break;
     }
   }
@@ -347,6 +373,15 @@ function actTraining() {
   if (!controls.hit('Space')) return;
   spaceUsed = true;
   run({ type: 'lift', playerId: player.id, pos: player.lift!.pos });
+}
+
+function actRunning() {
+  const space = controls.hit('Space');
+  if (space) spaceUsed = true;
+  if (space || controls.hit('Right')) { run({ type: 'stopTraining', playerId: player.id }); return; }
+  for (const key of ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown']) {
+    if (controls.hit(key) && player.run) run({ type: 'stride', playerId: player.id, speed: player.run.speed });
+  }
 }
 
 function actBelt(eye: THREE.Vector3) {
@@ -415,10 +450,13 @@ function tick(dt: number) {
   if (admin) { applyAdmin(game, admin); ui.endless = admin.money; }
   if (mode === 'play') {
     const look = controls.look();
-    if (player.lift) look.x = look.y = 0;
+    if (inTraining()) look.x = look.y = 0;
     player.yaw -= look.x * 0.0022 * lookSpeed;
     player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022 * lookSpeed));
-    if (controls.hit('KeyQ')) { if (build) build = null; else setMode('shop'); }
+    if (controls.hit('KeyQ')) {
+      if (player.run) run({ type: 'stopTraining', playerId: player.id });
+      else if (build) build = null; else setMode('shop');
+    }
     if (debug && !guest) debugKeys();
     if (admin && controls.hit('KeyP')) setMode('admin');
   } else if (mode === 'shop' && ((controls.hit('KeyQ') && !ui.typing) || controls.hit('Escape'))) setMode('play');
@@ -436,15 +474,15 @@ function tick(dt: number) {
     forward: axis('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown'), right: axis('KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft'),
     run: k.has('ShiftLeft') || k.has('ShiftRight'), jump: k.has('Space') && !spaceUsed,
   };
-  const moving = mode === 'play' && !player.lift && (input.forward !== 0 || input.right !== 0);
+  const moving = mode === 'play' && !inTraining() && (input.forward !== 0 || input.right !== 0);
 
   let aim: Aim | null = null;
   const beforeY = player.y;
   if (running) {
     if (guest) guest.update(dt);
     else for (acc += dt * speed; acc >= TICK; acc -= TICK) step(game);
-    for (const p of Object.values(game.players)) updateLift(p, dt);
-    if (!player.lift) movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
+    for (const p of Object.values(game.players)) { updateLift(p, dt); updateRun(p, dt); }
+    if (!inTraining()) movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
   }
   // Stufen weich nehmen statt springen
   eyeOffset += beforeY - player.y;
@@ -465,18 +503,20 @@ function tick(dt: number) {
   } else {
     camera.position.set(player.x, player.y + EYE + eyeOffset, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
-    // Auf dem Laufband bleibt man stehen, nur auf der Bank legt man sich hin
-    const device = player.lift ? game.machines.find((m) => m.id === player.lift!.machineId) : undefined;
-    if (device?.kind === 'bench') seatAt = device;
-    seat = Math.max(0, Math.min(1, seat + (device?.kind === 'bench' ? dt : -dt) / 0.35));
-    if (device && device.kind !== 'bench') camera.position.y += Math.abs(Math.sin(clock * 9)) * 0.05;
-    if (seatAt && seat > 0) sitOnBench(camera, seatAt, seat);
+    const busy = inTraining(), pace = player.run?.speed ?? 0;
+    if (busy) seatAt = game.machines.find((m) => m.id === busy.machineId) ?? seatAt;
+    seat = Math.max(0, Math.min(1, seat + (busy ? dt : -dt) / (seatAt?.kind === 'bench' ? LIE_TIME : 0.35)));
+    runWay += pace * dt;
+    if (seatAt && seat > 0) {
+      if (seatAt.kind === 'bench') lieOnBench(camera, seatAt, seat); else runOnTreadmill(camera, seatAt, seat, runWay, pace);
+    }
   }
   hands.group.visible = player.ride === null && mode !== 'finish' && mode !== 'menu' && !build && seat === 0;
   camera.getWorldDirection(dir);
 
   if (mode === 'play') {
     if (player.lift) actTraining();
+    else if (player.run) actRunning();
     else if (build?.kind === 'belt') actBelt(camera.position);
     else if (build) actBuild(build, camera.position);
     else { aim = computeAim(game, player, camera.position, dir); act(aim, dt); }
@@ -505,15 +545,17 @@ function tick(dt: number) {
   machines.update(game, dt, clock);
   machines.belts.update(game, camera.position, clock);
   players.update(game, player.id, (guest ?? hostSession)?.names ?? NO_NAMES, dt);
+  birds.update(game, running || mode === 'menu' ? dt : 0);
   effects.update(dt);
   flights.update(dt);
-  hands.update(player, dt, moving, player.clay / Math.max(CLAY.perMold, clayLimit(game)), player.blowing !== null);
+  hands.update(player, dt, moving, player.clay / clayLimit(game), game.upgrades.bowl > 0, player.blowing !== null);
   if (!document.hidden) renderer.render(world.scene, camera);
   if (!document.hidden) tower.afterRender();
 
   if (admin) applyAdmin(game, admin);
   ui.update(game, player, aim, build?.kind ?? null, laying ? beltTool : null);
-  training.update(game, player);
+  training.update(player);
+  treadmill.update(game, player);
   ui.updatePops(dt, (x, y, z) => {
     tmp.set(x, y, z).project(camera);
     return tmp.z > 1 ? null : { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
@@ -531,7 +573,7 @@ let eyeOffset = 0;
 
 addEventListener('pagehide', () => { save(); stopHosting(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-if (debug) Object.assign(window, { babel: { game, player, controls, run, tick, fillLayer, setMode, renderer, ui, camera, reach: PLAYER.reach } });
+if (debug) Object.assign(window, { babel: { game, player, birds, controls, run, tick, fillLayer, setMode, renderer, ui, camera, reach: PLAYER.reach } });
 if (guest) {
   // Die Maus darf erst nach einem Klick gefangen werden, deshalb zuerst das Menü
   setMode('pause');

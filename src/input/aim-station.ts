@@ -1,5 +1,5 @@
 // Was der Spieler an einem der vielen Gebäude sieht und tun kann.
-import { TRAINING } from '../data/balance';
+import { TREADMILL } from '../data/balance';
 import { GOLD, STATIONS } from '../data/buildings';
 import { num, st, t } from '../i18n/de';
 import { canWork, isPermanent } from '../sim/commands';
@@ -48,7 +48,7 @@ function describe(g: Game, p: Player, m: Station): string | null {
       const { wait, offer } = tradeOffer(g, m);
       return offer ? st.offer(st.goods[offer.give](num(offer.cost)), st.goods[offer.get](num(offer.amount)), wait) : st.boat(wait);
     }
-    case 'treadmill': case 'royalMill': return p.pace.level >= TRAINING.maxLevel ? st.pace.max : st.pace.info(p.pace.level, TRAINING.maxLevel);
+    case 'royalMill': return p.tempo.level >= TREADMILL.maxLevel ? t.treadmill.max : t.treadmill.info(p.tempo.level, TREADMILL.maxLevel);
     default: return isHub(m) ? st.stock(m.bricks, spec.capacity!) : null;
   }
 }
@@ -60,8 +60,8 @@ export function aimStation(g: Game, p: Player, m: Station, aim: Aim, refund: str
   if (how) {
     aim.action = how === 'use' ? st.use[m.kind] ?? null : st[how];
     aim.command = { type: 'use', playerId, machineId };
-  } else if ((m.kind === 'treadmill' || m.kind === 'royalMill') && p.pace.level < TRAINING.maxLevel) {
-    aim.action = t.actions.train;
+  } else if (m.kind === 'royalMill' && p.tempo.level < TREADMILL.maxLevel) {
+    aim.action = t.actions.run;
     aim.command = { type: 'startTraining', playerId, machineId };
   }
   if (canWork(m)) {

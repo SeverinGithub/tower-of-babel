@@ -1,8 +1,7 @@
 import './training.css';
 import { TRAINING } from '../data/balance';
-import { st, t } from '../i18n/de';
-import type { Game } from '../sim/state';
-import { comboFactor, statOf, xpForNext, type LiftQuality } from '../sim/training';
+import { t } from '../i18n/de';
+import { comboFactor, xpForNext, type LiftQuality } from '../sim/training';
 import type { Player } from '../sim/state';
 
 const percent = (n: number) => `${n * 100}%`;
@@ -40,18 +39,17 @@ export class TrainingPanel {
     this.parts[part].style.width = percent(half * 2);
   }
 
-  update(g: Game, p: Player) {
+  update(p: Player) {
     const l = p.lift;
     this.root.hidden = !l;
     if (!l) { this.set('result', ''); return; }
-    const stat = statOf(g.machines.find((m) => m.id === l.machineId)?.kind) ?? 'training';
-    this.set('combo', l.combo > 0 ? t.training.combo(l.combo) : stat === 'pace' ? st.pace.title : t.training.title);
+    this.set('combo', l.combo > 0 ? t.training.combo(l.combo) : t.training.title);
     this.set('factor', t.training.factor(comboFactor(l.combo)));
     this.zone('good', l.target, TRAINING.good);
     this.zone('perfect', l.target, TRAINING.perfect);
     this.parts.needle.style.left = percent(l.pos);
-    const { level, xp } = p[stat], need = xpForNext(level);
-    this.set('level', (stat === 'pace' ? st.pace : t.training).level(level, xp, need));
+    const { level, xp } = p.training, need = xpForNext(level);
+    this.set('level', t.training.level(level, xp, need));
     this.parts.xp.style.width = percent(xp / need);
   }
 
@@ -69,9 +67,9 @@ export class TrainingPanel {
     this.replay(e, 'show');
   }
 
-  levelUp(level: number, bricks: number, stat: 'training' | 'pace') {
-    this.cheer.innerHTML = stat === 'pace' ? `<b>${st.pace.up}</b><span>${st.pace.upText(level)}</span>`
-      : `<b>${t.training.levelUp}</b><span>${t.training.levelUpText(level, bricks)}</span>`;
+  /** Jubel bei einer neuen Stufe, auch vom Laufband. */
+  levelUp(title: string, text: string) {
+    this.cheer.innerHTML = `<b>${title}</b><span>${text}</span>`;
     this.replay(this.cheer, 'show');
   }
 }
