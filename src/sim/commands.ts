@@ -1,9 +1,10 @@
 import {
-  blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, WORLD,
+  BELT, blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, WORLD,
   type ItemKind, type MachineKind, type UpgradeKind,
 } from '../data/balance';
+import { beltCost, cutBelt, nearestPiece, planBelt, takeFromBelt } from './belts';
 import { BLOCK_HEIGHT, towerDistance } from './blueprint';
-import { newMachine, random, type Game, type Player } from './state';
+import { newMachine, random, type Belt, type Game, type Machine, type Player } from './state';
 import { lift, newLift } from './training';
 
 export type Command =
@@ -14,6 +15,8 @@ export type Command =
   | { type: 'placeBlock'; playerId: string; blockId: number }
   | { type: 'buyUpgrade'; playerId: string; kind: UpgradeKind }
   | { type: 'build'; playerId: string; kind: MachineKind; x: number; z: number; rot: number }
+  | { type: 'layBelt'; playerId: string; from: number | null; points: number[] }
+  | { type: 'cutBelt'; playerId: string; machineId: number; at: number }
   | { type: 'startTraining'; playerId: string; machineId: number }
   | { type: 'lift'; playerId: string; pos: number }
   | { type: 'stopTraining'; playerId: string }
@@ -38,16 +41,23 @@ export function price(g: Game, kind: ItemKind): number | null {
 const near = (p: Player, x: number, z: number, dist: number) =>
   Math.hypot(p.x - x, p.z - z) <= dist;
 
+/** Bänder sind lang, da zählt die nächste Stelle. */
+const machineNear = (p: Player, m: Machine) => m.kind === 'belt'
+  ? nearestPiece(m, p.x, p.y, p.z).dist <= PLAYER.reach + 1 : near(p, m.x, m.z, PLAYER.reach + 1);
+
 export const atClay = (z: number) => z >= WORLD.bankZ;
 
 export function canBuildAt(g: Game, kind: MachineKind, x: number, z: number) {
+  if (kind === 'belt') return false; // hat mit layBelt einen eigenen Befehl
   const r = FOOTPRINT[kind];
   const { params } = g.tower.blueprint;
   if (towerDistance(params, x, z) < params.baseRadius + WORLD.towerMargin + r) return false;
   if (z > WORLD.waterZ - 1 - r || z < WORLD.minZ || Math.abs(x) > WORLD.halfWidth) return false;
   if (kind === 'hopper' && z < HOPPER.minZ) return false;
   return g.machines.every(
-    (m) => m.kind === 'golem' || Math.hypot(m.x - x, m.z - z) >= FOOTPRINT[m.kind] + r,
+    (m) => m.kind === 'golem' || (m.kind === 'belt'
+      ? nearestPiece(m, x, 0, z).dist >= BELT.width / 2 + r
+      : Math.hypot(m.x - x, m.z - z) >= FOOTPRINT[m.kind] + r),
   );
 }
 
@@ -86,7 +96,7 @@ export function execute(g: Game, c: Command): boolean {
   const p = g.players[c.playerId];
   if (!p) return false;
   const machine = 'machineId' in c ? g.machines.find((m) => m.id === c.machineId) : undefined;
-  if (machine && !near(p, machine.x, machine.z, PLAYER.reach + 1)) return false;
+  if (machine && !machineNear(p, machine)) return false;
 
   switch (c.type) {
     case 'scoop': {
@@ -112,6 +122,16 @@ export function execute(g: Game, c: Command): boolean {
       return ok;
     }
     case 'takeBricks': {
+      if (machine?.kind === 'belt') {
+        const { at } = nearestPiece(machine, p.x, p.y, p.z);
+        const n = takeFromBelt(machine, at - BELT.playerPickup, at + BELT.playerPickup, carryLimit(g, p) - p.bricks);
+        if (n <= 0) return false;
+        p.clay = 0;
+        p.bricks += n;
+        g.stats.taken += n;
+        g.events.push({ type: 'take', x: p.x, z: p.z, by: p.id });
+        return true;
+      }
       if (machine?.kind !== 'mold' && machine?.kind !== 'crate') return false;
       const amount = Math.min(machine.bricks, carryLimit(g, p) - p.bricks);
       if (amount <= 0) return false;
@@ -150,6 +170,39 @@ export function execute(g: Game, c: Command): boolean {
       g.events.push({ type: 'buy', x: c.x, z: c.z });
       return true;
     }
+    case 'layBelt': {
+      const from = c.from === null ? null : g.machines.find((m): m is Belt => m.id === c.from && m.kind === 'belt');
+      const path = from === undefined ? null : planBelt(g, from, c.points);
+      if (!path) return false;
+      const n = path.length, cost = beltCost(path);
+      if (g.shekel < cost || !near(p, path[n - 3], path[n - 1], 14)) return false;
+      let belt = from;
+      if (belt) belt.path.push(...path.slice(3));
+      else {
+        belt = newMachine(g.nextId++, 'belt', path[0], path[2], 0, 0) as Belt;
+        belt.path = path;
+        g.machines.push(belt);
+        g.stats.built++;
+      }
+      belt.rev++;
+      belt.pathRev++;
+      belt.paid += cost;
+      g.shekel -= cost;
+      g.stats.bought++;
+      g.events.push({ type: 'buy', x: path[n - 3], z: path[n - 1] });
+      return true;
+    }
+    case 'cutBelt': {
+      if (machine?.kind !== 'belt' || !Number.isInteger(c.at) || c.at < 0 || c.at * 3 >= machine.path.length) return false;
+      const { path } = machine, x = path[c.at * 3], z = path[c.at * 3 + 2];
+      if (!near(p, x, z, PLAYER.reach + 2)) return false;
+      const paid = cutBelt(machine, c.at < 2 ? 0 : c.at) * PRICES.belt.base;
+      machine.paid -= paid;
+      g.shekel += Math.floor(paid * REFUND);
+      if (c.at < 2) g.machines = g.machines.filter((m) => m !== machine);
+      g.events.push({ type: 'remove', x, z });
+      return true;
+    }
     case 'startTraining': {
       if (machine?.kind !== 'bench' || p.lift || p.training.level >= TRAINING.maxLevel) return false;
       if (Object.values(g.players).some((o) => o.lift?.machineId === machine.id)) return false;
@@ -164,7 +217,7 @@ export function execute(g: Game, c: Command): boolean {
       return true;
     }
     case 'remove': {
-      if (!machine) return false;
+      if (!machine || machine.kind === 'belt') return false;
       for (const o of Object.values(g.players)) if (o.lift?.machineId === machine.id) o.lift = null;
       g.shekel += Math.floor(machine.paid * REFUND);
       g.machines = g.machines.filter((m) => m !== machine);

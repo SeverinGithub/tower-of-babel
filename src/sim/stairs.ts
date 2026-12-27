@@ -20,6 +20,25 @@ export const stairGoal = (p: TowerParams, layers: number) => (layers - 0.45) / p
 export const treadStart = (p: TowerParams, i: number) => (i / TREADS - LEAD) / p.layersPerTurn;
 export const treadHeight = (i: number) => ((i + 1) / TREADS) * BLOCK_HEIGHT;
 
+/**
+ * Glatte Schräge über den Tritten, etwa für Bänder: `s` in Umdrehungen und die Höhe. Sucht die oberste
+ * Umrundung, die nicht über `max` liegt.
+ */
+export function rampAt(p: TowerParams, layers: number, x: number, z: number, max = Infinity) {
+  if (layers === 0) return null;
+  const dz = z - p.z, r = Math.hypot(x, dz);
+  if (r > p.baseRadius + STAIR_OUT) return null;
+  const turn = pointToTurn(x, dz), middle = (p.baseRadius - r) / p.terraceWidth - 0.5 - turn;
+  let best: { s: number; y: number } | null = null;
+  for (let k = Math.floor(middle) - 1; k <= Math.ceil(middle) + 1; k++) {
+    const s = k + turn, off = r - rampRadius(p, s);
+    if (s < stairStart(p) || s > stairEnd(p, layers) || off > STAIR_OUT || off < -STAIR_IN) continue;
+    const y = Math.min(layers, s * p.layersPerTurn + LEAD + 1 / TREADS) * BLOCK_HEIGHT;
+    if (y <= max && (!best || y > best.y)) best = { s, y };
+  }
+  return best;
+}
+
 /** Höchster Tritt an dieser Stelle, der nicht über `max` liegt. 0, wenn dort keiner ist. */
 export function stairAt(p: TowerParams, layers: number, x: number, z: number, max = Infinity) {
   if (layers === 0) return 0;

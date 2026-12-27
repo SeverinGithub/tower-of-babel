@@ -9,6 +9,7 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
   crate: { name: 'Ziegelkiste', text: 'Sammelt fertige Ziegel aus Formen im Umkreis.' },
   hopper: { name: 'Lehmtrichter', text: 'Füllt Formen im Umkreis. Nur in Ufernähe.' },
   bench: { name: 'Hantelbank', text: 'Trainiere hier Kraft. Jede Stufe trägt einen Ziegel mehr.' },
+  belt: { name: 'Förderband', text: 'Fährt Ziegel aus einer Kiste bis auf den Turm. Preis pro Meter.' },
   golem: { name: 'Lehmling', text: 'Trägt Ziegel aus der Kiste auf den Turm.' },
 };
 
@@ -40,6 +41,8 @@ export const t = {
   upgrades: 'Du selbst', machines: 'Bauen', soldOut: 'Maximal', owned: (n: number) => `${n} vorhanden`,
   actions: {
     scoop: 'Lehm schöpfen', fill: 'Form füllen', take: 'Ziegel nehmen', place: 'Ziegel setzen', train: 'Trainieren',
+    beltStart: 'Maustaste halten und Band ziehen · Rechtsklick: abbrechen', beltExtend: 'Maustaste halten: Band verlängern',
+    beltDraw: (m: number, cost: string) => `${m} m · ${cost} Schekel · loslassen: bauen`,
     blow: 'Rechtsklick halten: trocken pusten', build: 'Klick: bauen · R: drehen · Rechtsklick: abbrechen',
   },
   info: {
@@ -48,6 +51,10 @@ export const t = {
     handsFull: 'Erst die Ziegel verbauen', bowlFull: 'Die Schale ist voll',
     fan: 'Trocknet alles im Umkreis', hopper: 'Füllt Formen im Umkreis',
     remove: (n: number) => `X: abreißen (+${n})`, tooLow: 'Weiter oben geht es weiter: die Treppe hinauf',
+    belt: (n: number, jam: boolean) => jam ? `Stau · ${n} Ziegel auf dem Band` : `${n} Ziegel auf dem Band`,
+    beltCut: (m: number, n: number) => `X: ab hier abreißen, ${m} m (+${n})`,
+    beltBlocked: 'Hier geht es nicht weiter', beltCrate: 'Nimmt Ziegel aus der Kiste', beltNoCrate: 'Ohne Kiste am Anfang bleibt das Band leer',
+    beltJoin: 'Verlängert das vorhandene Band', beltMoney: 'Für mehr reicht das Geld nicht',
     noSpot: 'Alle Plätze der Schicht sind belegt',
   },
   training: {

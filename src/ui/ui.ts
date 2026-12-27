@@ -14,7 +14,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') 
 };
 
 const UPGRADES: ItemKind[] = ['strength', 'speed', 'bowl'];
-const MACHINES: ItemKind[] = ['mold', 'fan', 'crate', 'hopper', 'bench', 'golem'];
+const MACHINES: ItemKind[] = ['mold', 'fan', 'crate', 'hopper', 'belt', 'bench', 'golem'];
 
 export interface UiCallbacks {
   play(): void;
@@ -87,7 +87,7 @@ export class Ui {
 
   private set(e: Element, text: string) { if (e.textContent !== text) e.textContent = text; }
 
-  update(g: Game, p: Player, aim: Aim | null, buildMode: MachineKind | null) {
+  update(g: Game, p: Player, aim: Aim | null, buildMode: MachineKind | null, tool: { action: string; info: string } | null = null) {
     const { tower } = g;
     const total = tower.blueprint.blocks.length, size = tower.layerSize(tower.activeLayer);
     const bars = this.top.querySelectorAll<HTMLElement>('i');
@@ -108,8 +108,8 @@ export class Ui {
       ? `${t.carrying}: ${p.bricks} / ${carryLimit(g, p)}` : `${t.clay}: ${p.clay} / ${clayLimit(g)}`);
 
     const [action, info, bar] = [...this.prompt.children] as HTMLElement[];
-    this.set(action, buildMode ? `${items[buildMode].name}: ${t.actions.build}` : aim?.action ?? '');
-    this.set(info, buildMode ? '' : aim?.info ?? '');
+    this.set(action, tool ? tool.action : buildMode ? `${items[buildMode].name}: ${t.actions.build}` : aim?.action ?? '');
+    this.set(info, tool ? tool.info : buildMode ? '' : aim?.info ?? '');
     bar.hidden = buildMode !== null || aim?.progress == null;
     (bar.firstChild as HTMLElement).style.width = `${(aim?.progress ?? 0) * 100}%`;
     this.cross.classList.toggle('on', !!aim?.command || !!aim?.canBlow);

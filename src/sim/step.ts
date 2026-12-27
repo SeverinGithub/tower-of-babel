@@ -1,4 +1,5 @@
 import { CLAY, CRATE, FAN, HOPPER, MOLD } from '../data/balance';
+import { updateBelt } from './belts';
 import { updateGolem } from './golems';
 import type { Fan, Game, Mold } from './state';
 
@@ -53,6 +54,8 @@ export function step(g: Game, dt = TICK) {
       m.timer = 0;
       const mold = molds.find((o) => o.bricks > 0 && dist(m, o) <= CRATE.radius);
       if (mold && m.bricks < CRATE.capacity) { mold.bricks--; m.bricks++; }
+    } else if (m.kind === 'belt') {
+      updateBelt(g, m, dt);
     } else if (m.kind === 'golem') {
       updateGolem(g, m, reserved, dt);
     }
