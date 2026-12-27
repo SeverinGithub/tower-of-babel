@@ -7,6 +7,7 @@ import type { Game, Golem, Machine } from '../sim/state';
 import { Barbell, benchBody } from './bench';
 import { TreadmillParts, treadmillBody } from './treadmill';
 import { BeltsView, beltPiece } from './belts-view';
+import { fitted } from './fit';
 import { brickColor } from './brick-colors';
 import { stationModel } from './station-models';
 import { isStation, StationsView } from './stations-view';
@@ -144,7 +145,7 @@ export class MachinesView {
     this.stations = new StationsView(this.material);
     this.group.add(this.belts.group, this.stations.group);
     for (const k of STATION_KINDS) this.geometries.set(k, stationModel(k));
-    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'treadmill', 'belt'] as const) this.geometries.set(k, bodyGeometry(k));
+    for (const k of ['mold', 'fan', 'crate', 'hopper', 'golem', 'bench', 'treadmill', 'belt'] as const) this.geometries.set(k, fitted(k, bodyGeometry(k)));
     this.golems = new THREE.InstancedMesh(this.geometries.get('golem')!, this.material, MAX_GOLEMS);
     for (const m of [this.bricks, this.golems, this.hats]) {
       m.castShadow = m.receiveShadow = true;
@@ -234,8 +235,8 @@ export class MachinesView {
       } else if (m.kind === 'crate') {
         const kinds = listKinds(m, m.bricks);
         for (let i = 0; i < m.bricks; i++) {
-          const x = (i % 3) - 1, z = (Math.floor(i / 3) % 3) - 1;
-          this.brick(m.x + x * 0.44, 0.27 + Math.floor(i / 9) * 0.27, m.z + z * 0.44, 0, kinds[i]);
+          const x = (i % 4) - 1.5, z = (Math.floor(i / 4) % 4) - 1.5;
+          this.brick(m.x + x * 0.43, 0.3 + Math.floor(i / 16) * 0.27, m.z + z * 0.43, 0, kinds[i]);
         }
       }
     }

@@ -6,7 +6,8 @@ import { BY_VALUE, countOf, kindValue } from './stock';
 export type MonumentKind = 'gate' | 'procession' | 'gardens' | 'lion' | 'ziggurat';
 export const MONUMENTS: MonumentKind[] = ['gate', 'procession', 'gardens', 'lion', 'ziggurat'];
 export const isMonument = (k: string): k is MonumentKind => (MONUMENTS as string[]).includes(k);
-export const CELL = 0.8;
+/** Ein kleiner Block füllt genau eine Zelle des Baurasters. */
+export const CELL = 1;
 export type Cell = readonly [x: number, y: number, z: number];
 
 /** Quader aus Zellen, in x und z mittig um den Punkt. */

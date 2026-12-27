@@ -1,8 +1,9 @@
 // Wer Ziegel annimmt und wer welche abgibt. Bänder, Verlader und Spieler benutzen dieselben Regeln.
-import { BELT, CRATE } from '../data/balance';
+import { CRATE } from '../data/balance';
+import { FRONT } from '../data/grid';
 import { LEVEL, STATIONS, isStationKind } from '../data/buildings';
 import { isMonument, monumentCells, type MonumentKind } from './monuments';
-import { pathPoint } from './belts';
+import { portAt } from './grid';
 import type { Belt, Crate, Game, Machine, Station } from './state';
 import { addBricks, baseKind, bestKind, countOf, isCarved, removeBricks } from './stock';
 
@@ -59,25 +60,21 @@ export function insert(m: Crate | Station, k: number) {
   if (m.kind === 'stacker') m.heat = 0;
 }
 
-/** Bänder, die an diesem Knoten beginnen, in fester Reihenfolge. */
-const exits = (g: Game, m: Station) => g.machines.filter((b): b is Belt => {
-  if (b.kind !== 'belt') return false;
-  const p = pathPoint(b.path, 0);
-  return p.y < 1 && Math.hypot(p.x - m.x, p.z - m.z) <= BELT.crateReach;
-});
+/** Ausgang, an dem dieses Band beginnt. */
+const exitOf = (m: Station, b: Belt) => (b.path[1] < 1 ? portAt(m, 'out', b.path[0], b.path[2]) : null);
 
 /** Ziegelart, die `m` diesem Band gerade geben würde. -1, wenn keine. */
 export function offered(g: Game, m: Crate | Station, belt: Belt | null): number {
   if (isStore(m) || m.kind === 'merger') return bestKind(m);
   if (m.kind === 'splitter') {
-    if (belt && m.note === belt.id && m.timer < 0.4 && exits(g, m).length > 1) return -1;
+    if (belt && m.note === belt.id && m.timer < 0.4 && g.machines.filter((b) => b.kind === 'belt' && exitOf(m, b)).length > 1) return -1;
     return bestKind(m);
   }
   if (m.kind === 'sorter') {
     if (!belt) return -1;
-    // Das zuerst gelegte Band bekommt die eingestellte Art, alle anderen den Rest
-    const first = exits(g, m)[0] === belt;
-    return bestKind(m, (k) => (baseKind(k) === m.note) === first);
+    // Vorn kommt die eingestellte Art heraus, an den Seiten der Rest
+    const front = exitOf(m, belt)?.port.side === FRONT;
+    return bestKind(m, (k) => (baseKind(k) === m.note) === front);
   }
   if (m.kind === 'stacker') return m.on ? bestKind(m) : -1;
   return bestKind((m as Station).out);

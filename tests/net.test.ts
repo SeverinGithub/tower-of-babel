@@ -145,11 +145,11 @@ describe('Koop', () => {
       a.items.forEach((d, i) => expect(Math.abs(d - b.items[i])).toBeLessThan(0.5));
     };
     Object.assign(guest.player, { x: 20, z: 18 });
-    guest.run({ type: 'layBelt', playerId: 'p2', from: null, points: line(20, 11.6, 8) });
+    guest.run({ type: 'layBelt', playerId: 'p2', from: null, points: line(22, 11, 8) });
     await settle();
     await run(g, host, 5, [guest]);
     check();
-    guest.run({ type: 'layBelt', playerId: 'p2', from: belts()[1].id, points: line(20, 18.6, 7) });
+    guest.run({ type: 'layBelt', playerId: 'p2', from: belts()[1].id, points: line(22, 18, 7) });
     await settle();
     await run(g, host, 5, [guest]);
     expect(belts()[0].path.length).toBe(14 * 3);

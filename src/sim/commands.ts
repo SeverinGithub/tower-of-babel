@@ -1,9 +1,10 @@
 import { REST, STATIONS, isStationKind } from '../data/buildings';
 import {
-  BELT, blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, TREADMILL, WORLD,
+  BELT, blockValue, CLAY, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, TREADMILL, WORLD,
   type ItemKind, type MachineKind, type UpgradeKind,
 } from '../data/balance';
 import { beltCost, cutBelt, nearestPiece, planBelt, takeFromBelt } from './belts';
+import { covers, edgeDist, gapBetween, isMobile, sizeOf, snap } from './grid';
 import { BLOCK_HEIGHT, towerDistance } from './blueprint';
 import { newMachine, random, type Belt, type Game, type Machine, type Player, type Station } from './state';
 import { capacityOf, isStore } from './logistics';
@@ -70,7 +71,7 @@ const near = (p: Player, x: number, z: number, dist: number) =>
 
 /** Bänder sind lang, da zählt die nächste Stelle. */
 const machineNear = (g: Game, p: Player, m: Machine) => m.kind === 'belt'
-  ? nearestPiece(m, p.x, p.y, p.z).dist <= reachOf(g) + 1 : near(p, m.x, m.z, reachOf(g) + 1 + Math.max(0, FOOTPRINT[m.kind] - 1));
+  ? nearestPiece(m, p.x, p.y, p.z).dist <= reachOf(g) + 1 : edgeDist(m, p.x, p.z) <= reachOf(g) + 0.5;
 
 /** Hier kann ein Spieler von Hand mitarbeiten. */
 export const canWork = (m: Machine) => isStationKind(m.kind)
@@ -78,19 +79,23 @@ export const canWork = (m: Machine) => isStationKind(m.kind)
 
 export const atClay = (z: number) => z >= WORLD.bankZ;
 
-export function canBuildAt(g: Game, kind: MachineKind, x: number, z: number) {
+/** Ist auf dem Raster Platz? `margin` verlangt so viele freie Zellen zu den Nachbarn. */
+export function canBuildAt(g: Game, kind: MachineKind, atX: number, atZ: number, turn = 0, margin = 0) {
   if (kind === 'belt') return false; // hat mit layBelt einen eigenen Befehl
-  const r = FOOTPRINT[kind];
+  const at = { kind, ...snap(kind, atX, atZ, turn) }, { x, z } = at, [w, d] = sizeOf(at);
   const { params } = g.tower.blueprint;
-  if (towerDistance(params, x, z) < params.baseRadius + WORLD.towerMargin + r) return false;
-  if (z > WORLD.waterZ - 1 - r || z < WORLD.minZ || Math.abs(x) > WORLD.halfWidth) return false;
+  // Die Ecke oder Kante, die dem Turm am nächsten liegt
+  const nearX = Math.max(0, Math.abs(x) - w / 2), nearZ = params.z + Math.max(0, Math.abs(z - params.z) - d / 2);
+  if (towerDistance(params, nearX, nearZ) < params.baseRadius + WORLD.towerMargin) return false;
+  if (z + d / 2 > WORLD.waterZ - 1 || z - d / 2 < WORLD.minZ || Math.abs(x) + w / 2 > WORLD.halfWidth) return false;
   if (kind === 'hopper' && z < HOPPER.minZ) return false;
   if (isStationKind(kind) && STATIONS[kind].river && z < HOPPER.minZ + 3) return false;
-  return g.machines.every(
-    (m) => m.kind === 'golem' || m.kind === 'cart' || m.kind === 'litter' || (m.kind === 'belt'
-      ? nearestPiece(m, x, 0, z).dist >= BELT.width / 2 + r
-      : Math.hypot(m.x - x, m.z - z) >= FOOTPRINT[m.kind] + r),
-  );
+  return g.machines.every((m) => {
+    if (isMobile(m.kind)) return true;
+    if (m.kind !== 'belt') return gapBetween(m, at) >= margin;
+    for (let i = 0; i < m.path.length; i += 3) if (m.path[i + 1] < 1.5 && covers(at, m.path[i], m.path[i + 2])) return false;
+    return true;
+  });
 }
 
 /** Setzt einen Block und verbucht Geld, Sternziegel und Schichtwechsel. */
@@ -194,12 +199,13 @@ export function execute(g: Game, c: Command): boolean {
     }
     case 'build': {
       const cost = price(g, c.kind);
-      if (cost === null || g.shekel < cost || !unlocked(g, c.kind) || !canBuildAt(g, c.kind, c.x, c.z)) return false;
+      if (cost === null || g.shekel < cost || !unlocked(g, c.kind) || !canBuildAt(g, c.kind, c.x, c.z, c.rot)) return false;
       g.shekel -= cost;
       g.machines.push(newMachine(g.nextId++, c.kind, c.x, c.z, c.rot, cost));
       g.stats.bought++;
       g.stats.built++;
-      g.events.push({ type: 'buy', x: c.x, z: c.z });
+      const { x, z } = g.machines.at(-1)!;
+      g.events.push({ type: 'buy', x, z });
       return true;
     }
     case 'layBelt': {

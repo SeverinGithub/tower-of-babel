@@ -1,6 +1,7 @@
 // Spielwiese zum Ausprobieren: läuft nur mit ?admin und in einem eigenen Spielstand.
 import { MOLD, PRICES, UPGRADES, WORLD, type MachineKind, type UpgradeKind } from './data/balance';
 import { STATIONS, STATION_KINDS, isStationKind } from './data/buildings';
+import { GRID } from './data/grid';
 import { rampPoint, TOWER } from './sim/blueprint';
 import { canBuildAt, carryLimit, placeBlock } from './sim/commands';
 import { accepts, capacityOf, isRefiner, isStore, isThrower } from './sim/logistics';
@@ -50,14 +51,15 @@ export function supplyAll(g: Game) {
 /** Stellt jedes Gebäude, das noch fehlt, auf den nächsten freien Platz. Gibt zurück, wie viele es waren. */
 export function buildAll(g: Game) {
   const spots: [number, number][] = [];
-  for (let z = 6; z < WORLD.waterZ; z += 1.5) for (let x = 0; x < WORLD.halfWidth - 3; x += 1.5) spots.push([x, z], [-x, z]);
+  for (let z = 6; z < WORLD.waterZ; z++) for (let x = 0; x < WORLD.halfWidth; x++) spots.push([x, z], [-x, z]);
+  const area = (k: MachineKind) => GRID[k].size[0] * GRID[k].size[1];
   let n = 0;
   // Die großen zuerst, solange noch viel Platz ist
-  const kinds: MachineKind[] = [...STATION_KINDS].sort((a, b) => STATIONS[b].r - STATIONS[a].r);
+  const kinds: MachineKind[] = [...STATION_KINDS].sort((a, b) => area(b) - area(a));
   for (const kind of [...kinds, 'fan', 'hopper', 'crate'] as MachineKind[]) {
     if (g.machines.some((m) => m.kind === kind)) continue;
     const river = isStationKind(kind) && STATIONS[kind].river;
-    const spot = spots.find(([x, z]) => (river || Math.hypot(x, z - 20) > 9) && canBuildAt(g, kind, x, z));
+    const spot = spots.find(([x, z]) => (river || Math.hypot(x, z - 20) > 9) && canBuildAt(g, kind, x, z, 0, 1));
     if (!spot) continue;
     g.machines.push(newMachine(g.nextId++, kind, spot[0], spot[1], 0, 1));
     n++;

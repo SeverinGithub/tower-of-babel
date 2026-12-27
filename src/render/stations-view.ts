@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CLAY } from '../data/balance';
 import { STATIONS, isStationKind } from '../data/buildings';
+import { GRID } from '../data/grid';
 import { CELL, isMonument, monumentCells, monumentFactor } from '../sim/monuments';
 import { powered, powerLinks } from '../sim/power';
 import type { Game, Station } from '../sim/state';
 import { listKinds } from '../sim/stock';
 import { brickColor } from './brick-colors';
-import { stationMover, type Mover } from './station-models';
+import { fitOf, stationMover, type Mover } from './station-models';
 import { tint } from './world';
 
 interface Extra { mover?: { mesh: THREE.Mesh; def: Mover; turn: number }; cells?: THREE.InstancedMesh; ghost?: THREE.InstancedMesh; shown: string }
@@ -103,10 +104,11 @@ export class StationsView {
     }
     const sin = Math.sin(m.rot), cos = Math.cos(m.rot);
     const put = (x: number, h: number, z: number, kind: number) => brick(m.x + x * cos + z * sin, y + h, m.z - x * sin + z * cos, m.rot, kind);
+    const f = fitOf(m.kind);
     if (m.kind === 'store') {
       const full = Math.min(96, Math.ceil((m.bricks / STATIONS.store.capacity!) * 96));
       const kinds = listKinds(m, m.bricks), step = kinds.length / Math.max(1, full);
-      for (let i = 0; i < full; i++) put(((i % 6) - 2.5) * 0.44, 0.34 + Math.floor(i / 36) * 0.27, (Math.floor((i % 36) / 6) - 2.5) * 0.44, kinds[Math.floor(i * step)]);
+      for (let i = 0; i < full; i++) put(((i % 6) - 2.5) * 0.5, 0.38 + Math.floor(i / 36) * 0.27, (Math.floor((i % 36) / 6) - 2.5) * 0.5, kinds[Math.floor(i * step)]);
       return;
     }
     if (m.kind === 'cart') {
@@ -116,22 +118,26 @@ export class StationsView {
     }
     if (m.kind === 'clayPile') {
       const n = Math.min(12, Math.ceil(m.clay / (CLAY.perMold * 5)));
-      for (let i = 0; i < n; i++) put(Math.cos(i * 2.4) * (0.75 - i * 0.05), 0.2 + i * 0.05, Math.sin(i * 2.4) * (0.75 - i * 0.05), -1);
+      for (let i = 0; i < n; i++) put(Math.cos(i * 2.4) * (0.62 - i * 0.045), 0.2 + i * 0.05, Math.sin(i * 2.4) * (0.62 - i * 0.045), -1);
       return;
     }
     if (m.kind === 'rack') {
       const kinds = m.out.bricks > 0 ? listKinds(m.out, 12) : new Array<number>(Math.min(12, Math.floor(m.clay / CLAY.perMold))).fill(-1);
-      kinds.forEach((k, i) => put(-0.86 + (i % 6) * 0.34, 0.66, i < 6 ? -0.36 : 0.36, k));
+      kinds.forEach((k, i) => put((-0.86 + (i % 6) * 0.34) * f.sx, 0.68 * f.sy, (i < 6 ? -0.36 : 0.36) * f.sz, k));
       return;
     }
     if (m.kind === 'stacker' || m.kind === 'merger' || m.kind === 'splitter' || m.kind === 'sorter') {
-      listKinds(m, 8).forEach((k, i) => put(0, 0.53 + i * 0.1, -0.05, k));
+      listKinds(m, 8).forEach((k, i) => put(0, 0.46 + i * 0.1, 0, k));
       return;
     }
-    // Links wartet, rechts ist fertig
-    const side = STATIONS[m.kind].r + 0.05;
-    listKinds(m, 12).forEach((k, i) => put(-side, 0.14 + Math.floor(i / 2) * 0.27, (i % 2) * 0.44 - 0.22, k));
-    listKinds(m.out, 12).forEach((k, i) => put(side, 0.14 + Math.floor(i / 2) * 0.27, (i % 2) * 0.44 - 0.22, k));
+    // Links wartet, rechts ist fertig, jeweils auf der Ablage am Anschluss
+    const { size: [w, d], ports, trays } = GRID[m.kind];
+    for (const p of trays ? ports! : []) {
+      const x = p.x - (w - 1) / 2, z = p.z - (d - 1) / 2;
+      const kinds = p.io === 'out' ? listKinds(m.out, 12) : p.ware === 'clay'
+        ? new Array<number>(Math.ceil((m.clay / STATIONS[m.kind].clay!) * 8)).fill(-1) : listKinds(m, 12);
+      kinds.forEach((k, i) => put(x + (i % 2) * 0.42 - 0.21, 0.3 + Math.floor(i / 4) * 0.27, z + (Math.floor(i / 2) % 2) * 0.42 - 0.21, k));
+    }
   }
 
   /** Wellen zwischen den Maschinen. Welche verbunden sind, rechnet die Simulation mit derselben Regel. */
@@ -158,5 +164,5 @@ export class StationsView {
     this.links.instanceMatrix.needsUpdate = true;
   }
 }
-const height = (m: Station) => (m.kind === 'highShaft' ? 2.4 : m.kind === 'waterWheel' ? 1.7 : m.kind === 'treadwheel' ? 1.6 : 0.78);
+const height = (m: Station) => (m.kind === 'highShaft' ? 2.4 : m.kind === 'waterWheel' ? 1.7 : m.kind === 'treadwheel' ? 1.6 : 0.78) * fitOf(m.kind).sy;
 export const isStation = (m: Game['machines'][number]): m is Station => isStationKind(m.kind);

@@ -25,7 +25,7 @@ Mit `?admin` am Ende der Adresse (oder dem Knopf „Admin-Welt“ im Hauptmenü 
 | Q | Baumenü, darin F für die Suche |
 | E | Ziegel ins Lager legen, Karren oder Sänfte abstellen |
 | U | angesehene Maschine ausbauen |
-| R, Rechtsklick | beim Bauen: drehen, abbrechen |
+| R, Rechtsklick | beim Bauen: um 90° drehen, abbrechen |
 | Linksklick, Leertaste, Rechtsklick | Hantelbank: hinlegen, Hantel drücken, aufstehen |
 | Linksklick, W oder S tippen, Leertaste oder Q | Laufband: aufsteigen, laufen, absteigen |
 | X | angesehene Maschine abreißen, halber Preis zurück |

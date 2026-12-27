@@ -1,4 +1,5 @@
 import './style.css';
+import { portInfo } from './port-info';
 import { blockValue, type ItemKind, type MachineKind } from '../data/balance';
 import { adminSheet, type AdminCallbacks } from './admin';
 import type { AdminOptions } from '../admin';
@@ -128,7 +129,7 @@ export class Ui {
 
     const [action, info, bar] = [...this.prompt.children] as HTMLElement[];
     this.set(action, tool ? tool.action : buildMode ? `${items[buildMode].name}: ${t.actions.build}` : aim?.action ?? '');
-    this.set(info, tool ? tool.info : buildMode ? '' : aim?.info ?? '');
+    this.set(info, tool ? tool.info : buildMode ? portInfo(buildMode) : aim?.info ?? '');
     bar.hidden = buildMode !== null || aim?.progress == null;
     (bar.firstChild as HTMLElement).style.width = `${(aim?.progress ?? 0) * 100}%`;
     this.cross.classList.toggle('on', !!aim?.command || !!aim?.canBlow);

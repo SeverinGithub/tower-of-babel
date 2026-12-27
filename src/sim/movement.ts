@@ -1,7 +1,9 @@
-import { FOOTPRINT, PLAYER, TREADMILL, WORLD } from '../data/balance';
+import { PLAYER, TREADMILL, WORLD } from '../data/balance';
 import { FLIGHT, LITTER, CART, REST, STATIONS, WALKWAY, isStationKind } from '../data/buildings';
+import { GRID } from '../data/grid';
 import { BLOCK_HEIGHT } from './blueprint';
 import { blessing } from './monuments';
+import { edgeDist, isMobile, halfSpan, sizeOf } from './grid';
 import type { Game, Machine, Player } from './state';
 
 export interface MoveInput { forward: number; right: number; run: boolean; jump: boolean }
@@ -20,16 +22,15 @@ function collides(g: Game, x: number, z: number, y: number) {
 export function deckAt(m: Machine, x: number, z: number) {
   if (m.kind !== 'ramp' && m.kind !== 'scaffold' && m.kind !== 'wideScaffold') return 0;
   const dx = x - m.x, dz = z - m.z, sin = Math.sin(m.rot), cos = Math.cos(m.rot);
-  const side = dx * cos - dz * sin, along = dx * sin + dz * cos;
-  if (m.kind === 'ramp') return Math.abs(side) <= 0.9 && Math.abs(along) <= 2.1 ? ((along + 2.1) / 4.2) * BLOCK_HEIGHT : 0;
-  const w = m.kind === 'scaffold' ? 1.1 : 2.2;
-  return Math.abs(side) <= w && Math.abs(along) <= 1.1 ? BLOCK_HEIGHT : 0;
+  const side = dx * cos - dz * sin, along = dx * sin + dz * cos, [w, d] = GRID[m.kind].size;
+  if (Math.abs(side) > w / 2 + 1e-6 || Math.abs(along) > d / 2 + 1e-6) return 0;
+  return m.kind === 'ramp' ? (along / d + 0.5) * BLOCK_HEIGHT : BLOCK_HEIGHT;
 }
 
 /** Lauftempo eines Spielers als Vielfaches des normalen. */
 export function paceOf(g: Game, p: Player) {
   const ride = p.ride === null ? undefined : g.machines.find((m) => m.id === p.ride)?.kind;
-  const walkway = p.y < 0.5 && g.machines.some((m) => m.kind === 'walkway' && Math.hypot(m.x - p.x, m.z - p.z) < WALKWAY.half);
+  const walkway = p.y < 0.5 && g.machines.some((m) => m.kind === 'walkway' && edgeDist(m, p.x, p.z) === 0);
   return (1 + PLAYER.speedPerLevel * g.upgrades.speed + TREADMILL.speedPerLevel * p.tempo.level
     + (g.time < p.boost.tea ? REST.tea.speed : 0) + (g.time < p.boost.jar ? REST.jar.speed : 0))
     * (1 + blessing(g, 'procession')) * (walkway ? WALKWAY.speed : 1) * (ride === 'litter' ? LITTER.speed : ride === 'cart' ? CART.speed : 1);
@@ -53,6 +54,23 @@ function groundAt(g: Game, x: number, z: number, y: number) {
   return h;
 }
 
+/** Schiebt einen Spieler aus den Zellen einer Maschine, auf dem kürzesten Weg nach draußen. */
+function pushOut(m: Machine, x: number, z: number): [number, number] {
+  const dx = x - m.x, dz = z - m.z;
+  if (isMobile(m.kind)) {
+    const min = halfSpan(m.kind) + PLAYER.radius, d = Math.hypot(dx, dz);
+    return d < min && d > 1e-4 ? [m.x + (dx / d) * min, m.z + (dz / d) * min] : [x, z];
+  }
+  const [w, d] = sizeOf(m), ox = Math.abs(dx) - w / 2, oz = Math.abs(dz) - d / 2;
+  if (ox >= PLAYER.radius || oz >= PLAYER.radius) return [x, z];
+  if (ox > 0 && oz > 0) {
+    // An der Ecke rund herum
+    const c = Math.hypot(ox, oz), k = PLAYER.radius / c;
+    return c < PLAYER.radius ? [m.x + Math.sign(dx) * (w / 2 + ox * k), m.z + Math.sign(dz) * (d / 2 + oz * k)] : [x, z];
+  }
+  return ox > oz ? [m.x + (Math.sign(dx) || 1) * (w / 2 + PLAYER.radius), z] : [x, m.z + (Math.sign(dz) || 1) * (d / 2 + PLAYER.radius)];
+}
+
 export function movePlayer(g: Game, p: Player, input: MoveInput, dt: number) {
   if (p.fly) { flyPlayer(p, dt); return; }
   const speed = (input.run ? PLAYER.run : PLAYER.walk) * paceOf(g, p);
@@ -67,9 +85,7 @@ export function movePlayer(g: Game, p: Player, input: MoveInput, dt: number) {
   if (p.y < 1) {
     for (const m of g.machines) {
       if (m.kind === 'golem' || m.kind === 'belt' || m.id === p.ride || (isStationKind(m.kind) && STATIONS[m.kind].flat)) continue;
-      const min = FOOTPRINT[m.kind] + PLAYER.radius;
-      const dx = nx - m.x, dz = nz - m.z, d = Math.hypot(dx, dz);
-      if (d < min && d > 1e-4) { nx = m.x + (dx / d) * min; nz = m.z + (dz / d) * min; }
+      [nx, nz] = pushOut(m, nx, nz);
     }
   }
   // Achsen einzeln prüfen, damit man an Wänden entlanggleitet

@@ -1,5 +1,6 @@
-import { BELT, CLAY, CRATE, FOOTPRINT, MOLD, PLAYER, PRICES, REFUND, TRAINING, TREADMILL, WORLD } from '../data/balance';
+import { BELT, CLAY, CRATE, MOLD, PLAYER, PRICES, REFUND, TRAINING, TREADMILL, WORLD } from '../data/balance';
 import { beltLength, bricksBetween, jamStart, nearestPiece } from '../sim/belts';
+import { halfSpan, isMobile, sizeOf, type Pose } from '../sim/grid';
 import { BLOCK_HEIGHT, towerDistance } from '../sim/blueprint';
 import { carryLimit, clayLimit, isFixed, type Command } from '../sim/commands';
 import type { Game, Machine, Player, Station } from '../sim/state';
@@ -49,6 +50,21 @@ function columnHit(eye: Vec, dir: Vec, at: { x: number; z: number }, r: number, 
   return enter <= leave ? enter : null;
 }
 
+/** Wo der Blick den Quader über den Zellen einer Maschine trifft. null, wenn er vorbeigeht. */
+function boxHit(eye: Vec, dir: Vec, m: Pose, h: number) {
+  const [w, d] = sizeOf(m);
+  let enter = 0, leave = Infinity;
+  for (const [o, v, lo, hi] of [[eye.x, dir.x, m.x - w / 2, m.x + w / 2], [eye.y, dir.y, 0, h], [eye.z, dir.z, m.z - d / 2, m.z + d / 2]]) {
+    if (Math.abs(v) < 1e-6) { if (o < lo || o > hi) return null; continue; }
+    const a = (lo - o) / v, b = (hi - o) / v;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  }
+  return enter <= leave ? enter : null;
+}
+/** Höhe der Maschinen, die nicht in STATIONS stehen. */
+const TALL: Partial<Record<Machine['kind'], number>> = { crate: 1.1, hopper: 3.1, fan: 2.3, bench: 1.5, treadmill: 1.5 };
+
 function machineAt(g: Game, p: Player, eye: Vec, dir: Vec): { m: Machine; piece: number } | null {
   let best: { m: Machine; piece: number } | null = null, bestT = reachOf(g);
   for (const m of g.machines) {
@@ -73,12 +89,16 @@ function machineAt(g: Game, p: Player, eye: Vec, dir: Vec): { m: Machine; piece:
       continue;
     }
     if (isStationKind(m.kind)) {
-      const spec = STATIONS[m.kind], hit = columnHit(eye, dir, m, Math.min(spec.r, 1.6) * (spec.r > 1.6 ? spec.r / 1.6 : 1), spec.eye! + 0.7);
+      const h = STATIONS[m.kind].eye! + 0.7, hit = isMobile(m.kind) ? columnHit(eye, dir, m, halfSpan(m.kind), h) : boxHit(eye, dir, m, h);
       if (hit !== null && hit < bestT) { best = { m, piece: 0 }; bestT = hit; }
       continue;
     }
-    const y = m.kind === 'golem' ? g.tower.surface(m.x, m.z) + 0.6 : m.kind === 'hopper' ? 1.4 : m.kind === 'fan' ? 1.2 : m.kind === 'bench' || m.kind === 'treadmill' ? 0.7 : 0.35;
-    const r = FOOTPRINT[m.kind] + (m.kind === 'golem' ? 0 : 0.15);
+    if (m.kind !== 'golem') {
+      const hit = boxHit(eye, dir, m, TALL[m.kind]!);
+      if (hit !== null && hit < bestT) { best = { m, piece: 0 }; bestT = hit; }
+      continue;
+    }
+    const y = g.tower.surface(m.x, m.z) + 0.6, r = halfSpan('golem');
     const ox = m.x - eye.x, oy = y - eye.y, oz = m.z - eye.z;
     const along = ox * dir.x + oy * dir.y + oz * dir.z;
     if (along < 0 || along > bestT) continue;

@@ -1,15 +1,16 @@
 import { generateBlueprint, TOWER, towerDistance } from './blueprint';
 import { canBuildAt, clayLimit, isFixed } from './commands';
+import { regrid, freeSpot } from './regrid';
 import { emptyGame, newMachine, newPlayer, type Game, type Mold, type Machine, type Player, type Station, type Stats } from './state';
 import { xpForNext } from './training';
 import { tempoXpForNext } from './treadmill';
 import { BENCH_SPOT, CLAY, TREADMILL_SPOT, type UpgradeKind } from '../data/balance';
 import { isStationKind } from '../data/buildings';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
-interface SaveV10 {
-  version: 10;
+interface SaveV11 {
+  version: 11;
   seed: number; time: number; shekel: number;
   /** Fertige Schichten und die Blöcke der angefangenen. */
   layers: number; active: number[];
@@ -54,7 +55,7 @@ export function serialize(g: Game): string {
   const start = tower.blueprint.layerStart[tower.activeLayer];
   const active: number[] = [];
   for (let i = 0; i < tower.layerSize(tower.activeLayer); i++) if (tower.placed[start + i]) active.push(i);
-  const save: SaveV10 = {
+  const save: SaveV11 = {
     version: SAVE_VERSION, seed: g.seed, time: g.time, shekel: g.shekel,
     layers: tower.activeLayer, active, kinds: packKinds(tower.kinds), gold: g.gold, pep: g.pep, players: g.players, upgrades: g.upgrades,
     machines: g.machines, nextId: g.nextId, star: g.star, stats: g.stats, finishedAt: g.finishedAt,
@@ -65,7 +66,7 @@ export function serialize(g: Game): string {
 /** Blöcke pro Schicht im runden Alpha-Turm, den Version 1 noch kannte. */
 const ALPHA_LAYERS = [438, 410, 383, 358, 334, 312, 287, 266, 244, 224, 203, 186, 168, 153, 134, 120, 106, 92, 81, 69, 61, 51, 43, 35, 28, 22, 17, 12, 9, 6, 3, 2];
 
-type OldSave = Omit<SaveV10, 'version'> & { version: number };
+type OldSave = Omit<SaveV11, 'version'> & { version: number };
 
 /** Version 1 → 2: neuer Turm, in dem schon gleich viele Blöcke stehen. */
 function migrateV1(s: OldSave): OldSave {
@@ -122,7 +123,8 @@ function convertBuildings(s: OldSave): OldSave {
     return [id, { ...rest, lift: null, tempo: { level: pace.level, xp }, run: null }];
   }));
   const machines = s.machines.map((m) => {
-    if (m.kind === 'treadmill') return newMachine(m.id, 'treadmill', m.x, m.z, m.rot, Math.max(1, m.paid));
+    // Noch nicht einrasten, das macht `regrid` für alle zusammen
+    if (m.kind === 'treadmill') return { ...newMachine(m.id, 'treadmill', 0, 0, 0, Math.max(1, m.paid)), x: m.x, z: m.z, rot: m.rot };
     return isStationKind(m.kind) ? { ...m, clay: (m as Station).clay * CLAY.perMold } as Station : m;
   });
   return { ...s, players, machines };
@@ -136,14 +138,7 @@ function placeFixed(g: Game, kind: 'bench' | 'treadmill', spot: { x: number; z: 
   const old = g.machines.find((m) => m.kind === kind && isFixed(m));
   const id = old?.id ?? g.nextId++;
   g.machines = g.machines.filter((m) => m !== old);
-  let { x, z } = spot;
-  search: for (let r = 0; r <= 40; r++) {
-    for (let i = 0; i < Math.max(1, r * 6); i++) {
-      const a = (i / Math.max(1, r * 6)) * Math.PI * 2;
-      const tx = spot.x + Math.cos(a) * r, tz = spot.z + Math.sin(a) * r;
-      if (canBuildAt(g, kind, tx, tz)) { x = tx; z = tz; break search; }
-    }
-  }
+  const { x, z } = freeSpot(g, kind, spot.x, spot.z, spot.rot) ?? spot;
   g.machines.push(newMachine(id, kind, x, z, spot.rot, 0));
 }
 
@@ -163,7 +158,7 @@ function splitMolds(g: Game) {
     for (const [dx, dz] of spots) {
       if (parts.length === 3) break;
       const x = m.x + Math.cos(m.rot) * dx + Math.sin(m.rot) * dz, z = m.z - Math.sin(m.rot) * dx + Math.cos(m.rot) * dz;
-      if (!canBuildAt(g, 'mold', x, z)) continue;
+      if (!canBuildAt(g, 'mold', x, z, m.rot)) continue;
       const part = newMachine(g.nextId++, 'mold', x, z, m.rot, 0) as Mold;
       part.dry = m.dry;
       parts.push(part);
@@ -191,8 +186,10 @@ export function deserialize(text: string): Game {
   const { version } = old, hasBuildings = version === 8 && old.kinds !== undefined;
   const addsTreadmill = version === 7 || hasBuildings, splitsMolds = version === 7 || version === 8;
   if (version >= 7 && version <= 9) old = { ...(hasBuildings ? convertBuildings(old) : addBuildings(old)), version: 10 };
+  const offGrid = old.version === 10; // braucht ebenfalls den fertigen Turm
+  if (offGrid) old = { ...old, version: 11 };
   if (old.version !== SAVE_VERSION) throw new Error(`Unbekannte Version des Spielstands: ${old.version}`);
-  const s = old as SaveV10;
+  const s = old as SaveV11;
   const g = emptyGame(s.seed);
   const { layerStart } = g.tower.blueprint, kinds = unpackKinds(s.kinds, g.tower.kinds.length);
   for (let id = 0; id < layerStart[s.layers]; id++) g.tower.place(id, kinds[id]);
@@ -201,6 +198,7 @@ export function deserialize(text: string): Game {
     time: s.time, shekel: s.shekel, gold: s.gold, pep: s.pep, players: s.players, upgrades: s.upgrades,
     machines: s.machines, nextId: s.nextId, star: s.star, stats: s.stats, finishedAt: s.finishedAt,
   });
+  if (offGrid) regrid(g);
   if (movesBench) placeFixed(g, 'bench', BENCH_SPOT);
   if (addsTreadmill) placeFixed(g, 'treadmill', TREADMILL_SPOT);
   if (splitsMolds) splitMolds(g);

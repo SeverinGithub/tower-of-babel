@@ -2,6 +2,7 @@ import { BELT, GOLEM } from '../data/balance';
 import { beltEnd, beltLength, bricksBetween, endsInCrate, takeFromBelt } from './belts';
 import { BLOCK_HEIGHT, rampPoint, rampRadius, towerDistance, turnToAngle } from './blueprint';
 import { placeBlock } from './commands';
+import { halfSpan } from './grid';
 import { rampAt, stairGoal, stairStart } from './stairs';
 import type { Belt, Crate, Game, Golem, Station } from './state';
 import { golemSpeed } from './stations';
@@ -98,7 +99,8 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
       if (!up && source.ramp !== null) { m.ramp = rampStart; m.phase = 'approach'; return; }
       // Kurz vor der Kiste anhalten, jeder an seiner eigenen Stelle
       const a = m.id * 2.4;
-      const x = source.x + Math.cos(a) * 1.3, z = source.z + Math.sin(a) * 1.3;
+      const away = source.from.kind === 'belt' ? 1.3 : halfSpan(source.from.kind) + 0.4;
+      const x = source.x + Math.cos(a) * away, z = source.z + Math.sin(a) * away;
       if (!(up ? walk(m, x, z, dt) : walkAround(g, m, x, z, dt))) return;
       m.timer += dt;
       const enough = source.bricks >= GOLEM.carry || (source.bricks > 0 && m.timer > GOLEM.patience);

@@ -1,6 +1,7 @@
 import { generateBlueprint, TOWER } from './blueprint';
 import { Tower } from './tower';
 import { BENCH_SPOT, MOLD, TREADMILL_SPOT, UPGRADES, type MachineKind, type UpgradeKind } from '../data/balance';
+import { snap } from './grid';
 import type { StationKind } from '../data/buildings';
 import type { Stock } from './stock';
 import type { LiftQuality } from './training';
@@ -153,7 +154,9 @@ export function newPlayer(id: string): Player {
   };
 }
 
-export function newMachine(id: number, kind: MachineKind, x: number, z: number, rot: number, paid: number): Machine {
+/** Neue Maschine, immer genau auf dem Raster. */
+export function newMachine(id: number, kind: MachineKind, atX: number, atZ: number, turn: number, paid: number): Machine {
+  const { x, z, rot } = snap(kind, atX, atZ, turn);
   const base = { id, x, z, rot, paid };
   switch (kind) {
     case 'mold': return { ...base, kind, clay: 0, dry: 0, bricks: 0 };

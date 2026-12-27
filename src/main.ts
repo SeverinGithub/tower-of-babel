@@ -12,6 +12,7 @@ import { Effects } from './render/effects';
 import { Flights } from './render/flights';
 import { Hands } from './render/hands';
 import { thumbnails } from './render/thumbnails';
+import { PortsView, type BuildHint } from './render/ports-view';
 import { MachinesView } from './render/machines-view';
 import { Sound } from './render/sound';
 import { runOnTreadmill } from './render/treadmill';
@@ -25,6 +26,7 @@ import { cleanName } from './net/protocol';
 import { backgroundTicker } from './net/ticker';
 import { BLOCK_HEIGHT, TOWER } from './sim/blueprint';
 import { canBuildAt, carryLimit, clayLimit, execute, placeBlock, price, unlocked, type Command } from './sim/commands';
+import { snap, snapRot } from './sim/grid';
 import { movePlayer } from './sim/movement';
 import { deserialize, serialize } from './sim/save';
 import { newGame, type Game, type Machine } from './sim/state';
@@ -174,12 +176,13 @@ const tower = new TowerView(game);
 const machines = new MachinesView();
 const players = new PlayersView();
 const birds = new BirdsView();
+const ports = new PortsView();
 const effects = new Effects();
 const flights = new Flights();
 const hands = new Hands();
 const sound = new Sound();
 sound.volume = Number(localStorage.getItem(VOLUME_KEY) ?? 0.6);
-world.scene.add(tower.group, machines.group, players.group, birds.group, effects.group, flights.group, camera);
+world.scene.add(tower.group, machines.group, players.group, birds.group, ports.group, effects.group, flights.group, camera);
 camera.add(hands.group);
 birds.flocks.onTakeoff = (b) => {
   if (mode === 'menu' || mode === 'finish') return;
@@ -202,6 +205,8 @@ ui.icons = () => thumbnails((kind) => machines.geometry(kind));
 type Mode = 'menu' | 'pause' | 'play' | 'shop' | 'admin' | 'finish';
 let mode: Mode = 'menu';
 let build: { kind: MachineKind; rot: number } | null = null;
+/** Was Raster und Anschlüsse gerade zeigen sollen. Entsteht in jedem Bild neu. */
+let hint: BuildHint | null = null;
 let speed = 1;
 let cooldown = 0;
 let finishTime = 0;
@@ -388,13 +393,16 @@ function actBelt(eye: THREE.Vector3) {
   if (controls.hit('Right')) { if (beltTool.drawing) beltTool.cancel(); else build = null; return; }
   const command = beltTool.update(game, player.id, eye, dir, controls.hit('Left'), controls.mouse.left);
   if (command && !run(command)) sound.deny();
+  const { path } = beltTool;
+  if (path) hint = { at: { x: path[path.length - 3], z: path[path.length - 1] }, find: beltTool.drawing ? 'in' : 'out' };
 }
 
 function actBuild(b: NonNullable<typeof build>, eye: THREE.Vector3) {
-  if (controls.hit('KeyR')) b.rot += Math.PI / 4;
+  if (controls.hit('KeyR')) b.rot = snapRot(b.rot + Math.PI / 2);
   const flat = Math.hypot(dir.x, dir.z) || 1;
-  const at = onPlane(eye, dir, 0, 9) ?? { x: player.x + (dir.x / flat) * 6, z: player.z + (dir.z / flat) * 6 };
-  const ok = canBuildAt(game, b.kind, at.x, at.z);
+  const look = onPlane(eye, dir, 0, 9) ?? { x: player.x + (dir.x / flat) * 6, z: player.z + (dir.z / flat) * 6 };
+  const at = snap(b.kind, look.x, look.z, b.rot), ok = canBuildAt(game, b.kind, at.x, at.z, at.rot);
+  hint = { at, pose: { kind: b.kind, ...at }, ok };
   preview.geometry = machines.geometry(b.kind);
   preview.position.set(at.x, 0.02, at.z);
   preview.rotation.y = b.rot;
@@ -477,6 +485,7 @@ function tick(dt: number) {
   const moving = mode === 'play' && !inTraining() && (input.forward !== 0 || input.right !== 0);
 
   let aim: Aim | null = null;
+  hint = null;
   const beforeY = player.y;
   if (running) {
     if (guest) guest.update(dt);
@@ -524,6 +533,7 @@ function tick(dt: number) {
   const laying = build?.kind === 'belt';
   if (!laying) beltTool.cancel();
   machines.belts.preview(laying ? beltTool.path : null, beltTool.ok);
+  ports.update(game, build ? hint : null, aim?.machine ?? null);
   preview.visible = build !== null && !laying;
   range.visible = range.visible && preview.visible;
   const worked = game.machines.find((o) => o.id === player.blowing);
