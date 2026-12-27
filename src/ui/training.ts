@@ -17,7 +17,7 @@ export class TrainingPanel {
     this.root.hidden = true;
     this.root.innerHTML = `
       <div class="t-result" data-p="result"></div>
-      <div class="t-box">
+      <div class="panel t-box">
         <header><b data-p="combo"></b><b data-p="factor"></b></header>
         <div class="t-track" data-p="track"><i class="good" data-p="good"></i><i class="perfect" data-p="perfect"></i><i class="needle" data-p="needle"></i></div>
         <p>${t.training.keys}</p>

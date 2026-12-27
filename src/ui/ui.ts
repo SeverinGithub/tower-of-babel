@@ -1,6 +1,7 @@
 import './style.css';
-import { type ItemKind, type MachineKind } from '../data/balance';
+import { blockValue, type ItemKind, type MachineKind } from '../data/balance';
 import { items, num, t } from '../i18n/de';
+import { BLOCK_HEIGHT } from '../sim/blueprint';
 import { carryLimit, clayLimit, owned, price } from '../sim/commands';
 import type { Game, Player } from '../sim/state';
 import type { Aim } from '../input/aim';
@@ -12,6 +13,10 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') 
   if (html) e.innerHTML = html;
   return e;
 };
+
+/** Münzstapel, von unten nach oben gezeichnet. */
+const COINS = `<svg viewBox="0 0 34 34" aria-hidden="true" stroke="#3b2515" stroke-width="1.6">${[[17, 24], [15.5, 18], [18, 12]].map(([x, y]) =>
+  `<path d="M${x - 12} ${y}v4a12 5 0 0 0 24 0v-4z" fill="#c08d35"/><ellipse cx="${x}" cy="${y}" rx="12" ry="5" fill="#f0c964"/>`).join('')}<ellipse cx="18" cy="12" rx="4.5" ry="1.8" fill="#c08d35"/></svg>`;
 
 const UPGRADES: ItemKind[] = ['strength', 'speed', 'bowl'];
 const MACHINES: ItemKind[] = ['mold', 'fan', 'crate', 'hopper', 'belt', 'golem'];
@@ -52,9 +57,9 @@ const duration = (seconds: number) => {
 export class Ui {
   private readonly root = document.getElementById('ui')!;
   private readonly hud = el('div');
-  private readonly top = el('div', 'panel top',
-    `<b></b> <span>${t.blocks}</span><div class="bar"><i></i></div><small></small><div class="bar thin"><i></i></div>`);
-  private readonly money = el('div', 'panel money');
+  private readonly top = el('div', 'top',
+    '<div class="panel"><b></b> <span></span><div class="bar"><i></i></div></div><small></small><div class="bar thin"><i></i></div>');
+  private readonly money = el('div', 'panel money', `${COINS}<b></b>`);
   private readonly rate = el('div', 'panel rate');
   private readonly carry = el('div', 'panel carry');
   private readonly cross = el('div', 'cross');
@@ -91,9 +96,12 @@ export class Ui {
     const { tower } = g;
     const total = tower.blueprint.blocks.length, size = tower.layerSize(tower.activeLayer);
     const bars = this.top.querySelectorAll<HTMLElement>('i');
-    this.set(this.top.querySelector('b')!, `${num(tower.count)} / ${num(total)}`);
+    this.set(this.top.querySelector('b')!, `${num(tower.count)} / ${num(total)} ${t.blocks}`);
+    this.set(this.top.querySelector('span')!, `· ${Math.floor((tower.count / total) * 100)} %`);
     bars[0].style.width = `${(tower.count / total) * 100}%`;
-    this.set(this.top.querySelector('small')!, t.layer(Math.min(tower.activeLayer + 1, tower.blueprint.layers), tower.blueprint.layers));
+    this.set(this.top.querySelector('small')!, tower.finished
+      ? t.layerDone(tower.blueprint.layers, tower.blueprint.layers * BLOCK_HEIGHT)
+      : t.layer(tower.activeLayer + 1, tower.blueprint.layers, tower.activeCount, size, blockValue(tower.activeLayer), tower.activeLayer * BLOCK_HEIGHT));
     bars[1].style.width = `${size ? (tower.activeCount / size) * 100 : 100}%`;
     if (g.shekel !== this.lastMoney) {
       if (g.shekel > this.lastMoney && this.lastMoney >= 0 && !this.money.classList.contains('pulse')) {
@@ -101,7 +109,7 @@ export class Ui {
         setTimeout(() => this.money.classList.remove('pulse'), 190);
       }
       this.lastMoney = g.shekel;
-      this.set(this.money, num(g.shekel));
+      this.set(this.money.querySelector('b')!, num(g.shekel));
     }
     this.set(this.rate, `${g.recent.length} ${t.perMinute}`);
     this.set(this.carry, p.bricks > 0 || p.clay === 0
@@ -197,6 +205,7 @@ export class Ui {
       const { tower } = g, { layers } = tower.blueprint;
       const sheet = this.menuSheet(info, info.main ? t.title : t.paused);
       const status = t.progress(Math.min(tower.activeLayer + 1, layers), layers, num(tower.count), duration(g.time));
+      sheet.classList.toggle('free', info.main);
       sheet.append(el('p', '', info.main && !info.hasSave ? t.subtitle : status));
       const nav = el('nav');
       if (info.hasSave || !info.main) nav.append(this.button(t.resume, () => this.cb.play(), 'big'));
@@ -327,7 +336,7 @@ export class Ui {
     for (const [title, kinds] of [[t.machines, MACHINES], [t.upgrades, UPGRADES]] as const) {
       const grid = el('div', 'cards');
       for (const kind of kinds) {
-        const e = el('button', 'card', `<b>${items[kind].name}</b><span>${items[kind].text}</span><footer><strong></strong><small></small></footer>`);
+        const e = el('button', 'card', `<b>${items[kind].name}</b><span>${items[kind].text}</span><footer><strong>${COINS}<i></i></strong><small></small></footer>`);
         e.onclick = () => this.cb.buy(kind);
         this.cards.push({ kind, e });
         grid.append(e);
@@ -342,7 +351,8 @@ export class Ui {
     for (const { kind, e } of this.cards) {
       const cost = price(g, kind);
       e.disabled = cost === null || g.shekel < cost;
-      this.set(e.querySelector('strong')!, cost === null ? t.soldOut : num(cost));
+      this.set(e.querySelector('strong i')!, cost === null ? t.soldOut : num(cost));
+      e.querySelector('svg')!.toggleAttribute('hidden', cost === null);
       const n = kind in g.upgrades ? owned(g, kind) : g.machines.filter((m) => m.kind === kind).length;
       this.set(e.querySelector('small')!, n ? t.owned(n) : '');
     }
