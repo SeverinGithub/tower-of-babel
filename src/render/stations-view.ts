@@ -7,8 +7,9 @@ import { powered, powerLinks } from '../sim/power';
 import type { Game, Station } from '../sim/state';
 import { listKinds } from '../sim/stock';
 import { brickColor } from './brick-colors';
+import { comicMaterial } from './comic-material';
 import { fitOf, stationMover, type Mover } from './station-models';
-import { tint } from './world';
+import { brickGeometry, tint } from './shapes';
 
 interface Extra { mover?: { mesh: THREE.Mesh; def: Mover; turn: number }; cells?: THREE.InstancedMesh; ghost?: THREE.InstancedMesh; shown: string }
 type Brick = (x: number, y: number, z: number, rot: number, kind: number) => void;
@@ -21,8 +22,8 @@ export class StationsView {
   private readonly extras = new Map<number, Extra>();
   private readonly links: THREE.InstancedMesh;
   private readonly o = new THREE.Object3D();
-  private readonly cell = new THREE.BoxGeometry(CELL * 0.97, CELL * 0.97, CELL * 0.97);
-  private readonly solid = new THREE.MeshLambertMaterial();
+  private readonly cell = brickGeometry(CELL * 0.97, CELL * 0.97, CELL * 0.97);
+  private readonly solid = comicMaterial();
   private readonly plan = new THREE.MeshBasicMaterial({ color: 0x4aa8e8, transparent: true, opacity: 0.34, depthWrite: false });
   /** Füllt nur die Tiefe, damit von der Vorschau allein die vorderste Fläche zu sehen ist. */
   private readonly depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
@@ -32,7 +33,7 @@ export class StationsView {
 
   constructor(private readonly material: THREE.Material) {
     // Vierkantig, damit man die Drehung sieht
-    this.links = new THREE.InstancedMesh(tint(new THREE.CylinderGeometry(0.07, 0.07, 1, 4), 0x8a5c33), material, MAX_LINKS);
+    this.links = new THREE.InstancedMesh(tint(new THREE.CylinderGeometry(0.08, 0.08, 1, 4), 0x8a5c33), material, MAX_LINKS);
     this.links.frustumCulled = false;
     this.links.castShadow = true;
     this.links.count = 0;

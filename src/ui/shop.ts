@@ -8,7 +8,7 @@ import { owned, price, unlockAt, unlocked } from '../sim/commands';
 import type { Game } from '../sim/state';
 
 type Tab = Category | 'recent' | 'self';
-const BASIC: Partial<Record<Category, ItemKind[]>> = { clay: ['mold', 'fan', 'hopper'], haul: ['crate', 'golem'], belts: ['belt'] };
+const BASIC: Partial<Record<Category, ItemKind[]>> = { clay: ['mold', 'fan', 'hopper'], haul: ['crate'], belts: ['belt'] };
 const inTab = (c: Category): ItemKind[] => [...(BASIC[c] ?? []), ...STATION_KINDS.filter((k) => STATIONS[k].cat === c)];
 /** Welches Gebäude eine Kategorie auf ihrem Knopf zeigt. */
 const FACE: Record<Tab, MachineKind> = {

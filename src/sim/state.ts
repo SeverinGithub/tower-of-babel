@@ -4,6 +4,7 @@ import { BENCH_SPOT, MOLD, TREADMILL_SPOT, UPGRADES, type MachineKind, type Upgr
 import { snap } from './grid';
 import type { StationKind } from '../data/buildings';
 import { SCHAFFTI, type Stats3 } from '../data/crew';
+import { nameFor, STALL_SPOT, type Sort } from '../data/stall';
 import type { Stock } from './stock';
 import type { LiftQuality } from './training';
 
@@ -69,6 +70,15 @@ export interface Belt extends MachineBase {
 }
 export interface Bench extends MachineBase { kind: 'bench' }
 export interface Treadmill extends MachineBase { kind: 'treadmill' }
+/** Ein Schafti auf der Theke. Nach dem Kauf behält er seine Nummer. */
+export interface Offer { id: number; sort: Sort; name: string; stats: Stats3 }
+export interface Stall extends MachineBase {
+  kind: 'stall';
+  /** Ein Eintrag pro Platz, null ist verkauft. */
+  offers: (Offer | null)[];
+  /** Spielzeit, zu der neue kommen. */
+  next: number;
+}
 export type GolemPhase = 'fetch' | 'approach' | 'climb' | 'search' | 'deliver' | 'place' | 'return';
 export interface Golem extends MachineBase, Stock {
   kind: 'golem';
@@ -78,7 +88,9 @@ export interface Golem extends MachineBase, Stock {
   target: number | null;
   timer: number;
   stats: Stats3;
-  /** Maschine, an der dieser Schaffti arbeitet. null: Er trägt Ziegel. */
+  sort: Sort;
+  name: string;
+  /** Maschine, an der dieser Schafti arbeitet. null: Er trägt Ziegel. */
   job: number | null;
 }
 /** Alle übrigen Gebäude. Was die Felder bedeuten, hängt von der Art ab, siehe stations.ts. */
@@ -100,7 +112,7 @@ export interface Station extends MachineBase, Stock {
   /** Ziegel, die gerade zum Turm fliegen. */
   air: { block: number; t: number; kind: number }[];
 }
-export type Machine = Mold | Fan | Crate | Hopper | Golem | Bench | Treadmill | Belt | Station;
+export type Machine = Mold | Fan | Crate | Hopper | Golem | Bench | Treadmill | Belt | Stall | Station;
 
 export interface Stats {
   scoops: number; filled: number; blown: number; taken: number;
@@ -111,6 +123,7 @@ export interface Stats {
 export type GameEvent =
   | { type: 'scoop' | 'fill' | 'take'; x: number; z: number; by: string }
   | { type: 'buy' | 'remove'; x: number; z: number }
+  | { type: 'hire'; name: string; by: string }
   | { type: 'moldReady'; x: number; z: number }
   | { type: 'place'; blockId: number; value: number; star: boolean; by: string; kind: number }
   | { type: 'swap'; blockId: number; kind: number; by: string }
@@ -139,7 +152,7 @@ export interface Game {
   star: { blockId: number; until: number } | null;
   /** Goldsplitter der Gruppe. */
   gold: number;
-  /** Schwung für alle Lehmlinge. */
+  /** Schwung für alle Schaftis. */
   pep: { until: number; factor: number };
   stats: Stats;
   finishedAt: number | null;
@@ -167,7 +180,8 @@ export function newMachine(id: number, kind: MachineKind, atX: number, atZ: numb
     case 'bench': case 'treadmill': return { ...base, kind };
     case 'belt': return { ...base, kind, path: [x, 0, z], items: [], wares: [], rev: 0, pathRev: 0 };
     case 'hopper': return { ...base, kind, timer: 0 };
-    case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0, stats: { strength: SCHAFFTI.average, speed: SCHAFFTI.average, skill: SCHAFFTI.average }, job: null };
+    case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0, stats: { strength: SCHAFFTI.average, speed: SCHAFFTI.average, skill: SCHAFFTI.average }, sort: 'orange', name: nameFor(id), job: null };
+    case 'stall': return { ...base, kind, offers: [], next: 0 };
     default: return { ...base, kind, bricks: 0, out: { bricks: 0 }, clay: 0, timer: 0, heat: 0, speed: 0, on: false, note: 0, air: [] };
   }
 }
@@ -192,6 +206,7 @@ export function newGame(seed = 1): Game {
   for (const z of MOLD.start.zs) for (const x of MOLD.start.xs) g.machines.push(newMachine(g.nextId++, 'mold', x, z, 0, 0));
   g.machines.push(newMachine(g.nextId++, 'bench', BENCH_SPOT.x, BENCH_SPOT.z, BENCH_SPOT.rot, 0));
   g.machines.push(newMachine(g.nextId++, 'treadmill', TREADMILL_SPOT.x, TREADMILL_SPOT.z, TREADMILL_SPOT.rot, 0));
+  g.machines.push(newMachine(g.nextId++, 'stall', STALL_SPOT.x, STALL_SPOT.z, STALL_SPOT.rot, 0));
   return g;
 }
 

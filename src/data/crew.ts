@@ -1,4 +1,4 @@
-// Schafftis: die kleinen Arbeiter. Wo sie Platz haben, welcher Wert dort zählt und was er bringt.
+// Schaftis: die kleinen Arbeiter. Wo sie Platz haben, welcher Wert dort zählt und was er bringt.
 import type { MachineKind } from './balance';
 
 /** Kraft, Tempo, Geschick. */
@@ -7,7 +7,7 @@ export type Stat = (typeof STATS)[number];
 export type Stats3 = Record<Stat, number>;
 
 export const SCHAFFTI = {
-  /** Werte gehen von 1 bis 5. Mit lauter Dreien trägt ein Schaffti so viel und so schnell, wie GOLEM es angibt. */
+  /** Werte gehen von 1 bis 5. Mit lauter Dreien trägt ein Schafti so viel und so schnell, wie GOLEM es angibt. */
   min: 1, max: 5, average: 3,
   /** So viel schneller arbeitet eine Maschine pro Punkt des Werts, der dort zählt. */
   gain: 0.1,

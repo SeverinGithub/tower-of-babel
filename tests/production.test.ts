@@ -10,7 +10,7 @@ import { hubSpot } from '../src/sim/belt-edit';
 import { execute, price } from '../src/sim/commands';
 import { carryOf, crewGain, crewHands, crewOf, isWorking, slotSpot } from '../src/sim/crew';
 import { deserialize, serialize } from '../src/sim/save';
-import { newGame, newMachine, type Belt, type Crate, type Game, type Golem, type Station } from '../src/sim/state';
+import { newGame, newMachine, type Belt, type Crate, type Game, type Golem, type Stall, type Station } from '../src/sim/state';
 import { drySpeed, workRate } from '../src/sim/stations';
 import { step, TICK } from '../src/sim/step';
 import { addBricks } from '../src/sim/stock';
@@ -134,7 +134,7 @@ describe('Knoten auf einem Band', () => {
   });
 });
 
-describe('Schafftis an Maschinen', () => {
+describe('Schaftis an Maschinen', () => {
   const call = (g: Game, m: { id: number; x: number; z: number }, type: 'assign' | 'dismiss' = 'assign') => { at(g, m.x, m.z + 2.5); return execute(g, { type, playerId: 'p1', machineId: m.id }); };
 
   it('haben an jeder Maschine mit Arbeitsschritt einen Platz, der vorn frei von Anschlüssen ist', () => {
@@ -155,7 +155,7 @@ describe('Schafftis an Maschinen', () => {
     // Er steht im Weg, gemeint ist trotzdem die Maschine
     const aim = computeAim(g, at(g, 20, 22.5), { x: 20, y: 1.5, z: 22.5 }, { x: 0, y: -0.4, z: -0.9165 });
     expect(aim.machine).toBe(stone);
-    expect(aim.info).toContain('Schafftis: 1 von 1 · Geschick 5');
+    expect(aim.info).toContain('Schaftis: 1 von 1 · Geschick 5');
     expect(crewHands(g, stone)).toBeCloseTo(SCHAFFTI.hand + 5 * SCHAFFTI.handPerPoint);
     expect(call(g, stone, 'dismiss')).toBe(true);
     expect([smart.job, crewOf(g, stone).length, call(g, stone, 'dismiss')]).toEqual([null, 0, false]);
@@ -180,7 +180,7 @@ describe('Schafftis an Maschinen', () => {
     expect(workRate(g, press)).toBeCloseTo(plain * (1 + 7 * SCHAFFTI.gain));
   });
 
-  it('verbessern Fächer, und eine Kurbel mit Schaffti treibt an', () => {
+  it('verbessern Fächer, und eine Kurbel mit Schafti treibt an', () => {
     const g = newGame(), mold = g.machines[0], fan = add(g, 'fan', 0, 21), crank = add(g, 'crank', 30, 20), bellows = add(g, 'bellows', 33, 20);
     const before = drySpeed(g, mold as never);
     schaffti(g, 1, 5); call(g, fan);
@@ -208,7 +208,13 @@ describe('Schafftis an Maschinen', () => {
 
   it('bekommen beim Kauf gewürfelte Werte, tragen danach und überstehen Netz und Speichern', () => {
     const g = rich(), seen = new Set<string>();
-    for (let i = 0; i < 12; i++) execute(g, { type: 'build', playerId: 'p1', kind: 'golem', x: 20 + i * 0.5, z: 15, rot: 0 });
+    const stall = g.machines.find((m): m is Stall => m.kind === 'stall')!;
+    at(g, stall.x, 25);
+    for (let i = 0; i < 3; i++) {
+      stall.next = 0;
+      run(g, TICK);
+      for (const o of [...stall.offers]) execute(g, { type: 'hire', playerId: 'p1', machineId: stall.id, offerId: o!.id });
+    }
     const all = g.machines.filter((m): m is Golem => m.kind === 'golem');
     for (const m of all) {
       seen.add(JSON.stringify(m.stats));
@@ -227,8 +233,8 @@ describe('Schafftis an Maschinen', () => {
   });
 });
 
-describe('Spielstand Version 12 und Befehle', () => {
-  it('erstattet entfernte Gebäude ganz, rettet ihre Ziegel und gibt Schafftis Durchschnittswerte', () => {
+describe('Spielstand und Befehle', () => {
+  it('erstattet entfernte Gebäude ganz, rettet ihre Ziegel und gibt Schaftis Durchschnittswerte', () => {
     const g = newGame();
     add(g, 'golem', 20, 20);
     const crate = add<Crate>(g, 'crate', 20, 10);
@@ -242,7 +248,7 @@ describe('Spielstand Version 12 und Befehle', () => {
     const b = deserialize(JSON.stringify(old));
     expect(b.shekel).toBe(140);
     expect((b.machines.find((m) => m.id === crate.id) as Crate).bricks).toBe(12);
-    expect(b.machines.find((m) => m.kind === 'golem')).toMatchObject({ job: null, stats: { strength: 3, speed: 3, skill: 3 } });
+    expect(b.machines.find((m) => m.kind === 'golem')).toMatchObject({ job: null, sort: 'orange', name: expect.any(String), stats: { strength: 3, speed: 3, skill: 3 } });
     expect(b.players.p1).toMatchObject({ ride: null, boost: { jar: 6, hearth: 7 } });
     expect('outfit' in b.players.p1).toBe(false);
     run(b, 2);

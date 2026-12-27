@@ -37,7 +37,7 @@ export function drySpeed(g: Game, m: Mold) {
   return speed;
 }
 
-/** Wie stark gerade jemand von Hand an der Maschine arbeitet. Spieler und Schafftis arbeiten zusammen. */
+/** Wie stark gerade jemand von Hand an der Maschine arbeitet. Spieler und Schaftis arbeiten zusammen. */
 function handWork(g: Game, m: Station) {
   return Number(Object.values(g.players).some((p) => p.blowing === m.id)) + crewHands(g, m);
 }
@@ -45,7 +45,7 @@ function handWork(g: Game, m: Station) {
 /** Arbeitstempo: 0 steht, 1 ist normal. */
 export function workRate(g: Game, m: Station) {
   const { drive, cat } = STATIONS[m.kind];
-  // Bei Handarbeit sind die Schafftis der Antrieb, sonst machen sie die Maschine schneller
+  // Bei Handarbeit sind die Schaftis der Antrieb, sonst machen sie die Maschine schneller
   const base = drive === 'hand' ? handWork(g, m) : (drive === 'shaft' ? m.speed : drive === 'boost' ? 1 + m.speed * 0.75 : 1) * (1 + crewGain(g, m));
   return base * levelFactor(m) * (cat === 'refine' || cat === 'gold' ? 1 + blessing(g, 'gardens') : 1);
 }

@@ -1,4 +1,4 @@
-// Was an jeder Maschine gleich angezeigt wird: ihre Aufgabe und ihre Schafftis.
+// Was an jeder Maschine gleich angezeigt wird: ihre Aufgabe und ihre Schaftis.
 import { CREW } from '../data/crew';
 import { TASKS } from '../data/tasks';
 import { STATIONS, isStationKind } from '../data/buildings';
@@ -8,11 +8,11 @@ import type { Game, Machine } from '../sim/state';
 
 export const taskLine = (m: Machine) => [`${items[m.kind].name}: ${tasks[TASKS[m.kind]]}`, flows[m.kind]].filter(Boolean).join(' · ');
 
-/** Besetzung und Wirkung in einer Zeile. null, wo keine Schafftis arbeiten. */
+/** Besetzung und Wirkung in einer Zeile. null, wo keine Schaftis arbeiten. */
 export function crewLine(g: Game, m: Machine) {
   if (m.kind === 'golem') {
     const at = m.job === null ? undefined : g.machines.find((o) => o.id === m.job);
-    return `${crew.stats(m.stats)}\n${at ? crew.worksAt(items[at.kind].name) : crew.carries}`;
+    return `${m.name} · ${crew.stats(m.stats)}\n${at ? crew.worksAt(items[at.kind].name) : crew.carries}`;
   }
   const spec = CREW[m.kind];
   if (!spec) return null;

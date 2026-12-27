@@ -1,8 +1,8 @@
-// Plätze der Schafftis vor den Maschinen: eine Matte, und solange niemand da ist, ein durchsichtiger Platzhalter.
+// Plätze der Schaftis vor den Maschinen: eine Matte, und solange niemand da ist, ein durchsichtiger Platzhalter.
 import * as THREE from 'three';
 import type { Game } from '../sim/state';
 import { crewOf, slotSpot, slotsOf } from '../sim/crew';
-import { box, merge, tint } from './world';
+import { box, merge, tint } from './shapes';
 
 const MAX_SLOTS = 800;
 const mat = () => merge([
@@ -19,7 +19,7 @@ export class CrewView {
 
   constructor(body: THREE.BufferGeometry, material: THREE.Material) {
     this.mats = new THREE.InstancedMesh(mat(), material, MAX_SLOTS);
-    this.ghosts = new THREE.InstancedMesh(body, new THREE.MeshBasicMaterial({ color: 0xb58be0, transparent: true, opacity: 0.28, depthWrite: false }), MAX_SLOTS);
+    this.ghosts = new THREE.InstancedMesh(body, new THREE.MeshBasicMaterial({ color: 0xb58be0, transparent: true, opacity: 0.2, depthWrite: false }), MAX_SLOTS);
     for (const m of [this.mats, this.ghosts]) { m.frustumCulled = false; m.count = 0; this.group.add(m); }
     this.mats.receiveShadow = true;
   }

@@ -150,7 +150,7 @@ export const REST = {
   hearth: { time: 240, carry: 3, cost: 8 },
   awning: 0.04, awnings: 5, goat: 0.08,
 };
-/** Schwung für alle Lehmlinge. */
+/** Schwung für alle Schaftis. */
 export const PEP = { drum: { time: 25, factor: 1.3, wait: 40 }, horn: { time: 50, factor: 1.6, wait: 150 } };
 
 /** Das Rundboot legt an, bleibt eine Weile und bringt jedes Mal ein anderes Angebot. */

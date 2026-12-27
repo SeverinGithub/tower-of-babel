@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { TREADMILL } from '../data/balance';
 import type { Machine, Run } from '../sim/state';
-import { box, merge, tint } from './world';
+import { box, merge, tint } from './shapes';
+import { lash, log } from './parts';
 
 const WOOD = 0x9a6a3c, DARK = 0x6f4826, ROPE = 0xd8bd86, STONE = 0xcdb68c, GLAZE = 0x2f6f8f, GOLD = 0xe0a02b, SKIN = 0xb9794e;
 const DECK_Y = 0.24, BAR = { y: 1.12, z: -0.78 }, DIAL = { y: 1.24, z: -0.93, r: 0.3 };
@@ -33,7 +34,7 @@ export const treadmillBody = () => merge([
     box(0.13, 0.2, 2.3, s * 0.46, 0.18, 0, WOOD), box(0.2, 0.08, 0.26, s * 0.46, 0.04, 0.95, DARK), box(0.2, 0.08, 0.26, s * 0.46, 0.04, -0.95, DARK),
     roll(0.075, 0.06, s * 0.55, 0.18, 1, STONE), roll(0.075, 0.06, s * 0.55, 0.18, -1, STONE),
     // Pfosten, Handlauf und Seilwicklung
-    box(0.1, 1.05, 0.1, s * 0.46, 0.72, -0.9, DARK), box(0.07, 0.07, 0.62, s * 0.46, 1.02, -0.62, WOOD), box(0.12, 0.12, 0.12, s * 0.46, 1.02, -0.9, ROPE),
+    ...log([s * 0.46, 0.2, -0.9], [s * 0.46, 1.25, -0.9], 0.06, DARK), ...lash(0.062, s * 0.46, 0.85, -0.9), box(0.07, 0.07, 0.62, s * 0.46, 1.02, -0.62, WOOD), box(0.12, 0.12, 0.12, s * 0.46, 1.02, -0.9, ROPE),
     box(0.06, 0.55, 0.06, s * 0.46, 0.75, -0.36, DARK), box(0.06, 0.28, 0.06, s * 0.46, 0.36, -0.36, DARK),
   ]),
   box(0.8, 0.09, 1.9, 0, 0.13, 0, DARK),

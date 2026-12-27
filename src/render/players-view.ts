@@ -1,31 +1,42 @@
 import * as THREE from 'three';
+import { comicMaterial } from './comic-material';
 import type { Game } from '../sim/state';
 import { listKinds } from '../sim/stock';
 import { brickColor } from './brick-colors';
 import { LIE_HEIGHT, lifterSpot } from './bench';
 import { runnerSpot } from './treadmill';
-import { merge, tint } from './world';
+import { brickGeometry, merge, tint } from './shapes';
 
 const ROBES = [0xc94f3d, 0x2f7fc1, 0x3f9b58, 0x7b4bb0, 0xe0a02b, 0x2c9c98, 0xd06a9a, 0x5d6b7a];
 const SKIN = 0xb9794e, MAX_STACK = 24;
 
+/** Gewand mit Fransen, Turban, Knollennase und ein babylonischer Lockenbart. */
 function body(color: number) {
+  const beard = 0x3a2418;
   return merge([
-    tint(new THREE.CylinderGeometry(0.24, 0.4, 1.05, 14).translate(0, 0.62, 0), color),
-    tint(new THREE.CylinderGeometry(0.405, 0.42, 0.12, 14).translate(0, 0.14, 0), 0xf2e6cc),
+    tint(new THREE.CylinderGeometry(0.24, 0.4, 1.05, 16).translate(0, 0.62, 0), color, 'cloth'),
+    ...[0.16, 0.34].map((y, i) => tint(new THREE.CylinderGeometry(0.4 - i * 0.055, 0.44 - i * 0.055, 0.13, 16).translate(0, y, 0), 0xf2e6cc, 'straw')),
+    tint(new THREE.TorusGeometry(0.305, 0.045, 6, 18).rotateX(Math.PI / 2).translate(0, 0.72, 0), 0xf0b632), tint(new THREE.BoxGeometry(0.13, 0.98, 0.05).rotateX(-0.14).rotateZ(0.42).translate(0, 0.76, -0.33), 0xf2e6cc),
     tint(new THREE.SphereGeometry(0.27, 16, 12).translate(0, 1.38, 0), SKIN),
-    tint(new THREE.SphereGeometry(0.29, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 1.42, 0.02), 0xf2e6cc),
-    tint(new THREE.TorusGeometry(0.275, 0.04, 6, 18).rotateX(Math.PI / 2).translate(0, 1.47, 0.02), color),
+    tint(new THREE.SphereGeometry(0.28, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 1.44, 0.02), 0xf2e6cc),
+    ...[[0.28, 1.5, 0.055], [0.24, 1.57, 0.05]].map(([r, y, t], i) => tint(new THREE.TorusGeometry(r, t, 6, 18).rotateX(Math.PI / 2 + (i ? 0.12 : -0.1)).translate(0, y, 0.02), i ? 0xf2e6cc : color, 'cloth')),
+    tint(new THREE.SphereGeometry(0.05, 8, 6).translate(0, 1.55, -0.26), 0xf0b632),
     // Blickrichtung ist -z
     ...[-0.1, 0.1].flatMap((x) => [
-      tint(new THREE.SphereGeometry(0.06, 10, 8).translate(x, 1.39, -0.23), 0xffffff),
-      tint(new THREE.SphereGeometry(0.03, 8, 6).translate(x, 1.39, -0.28), 0x2a1a10),
+      tint(new THREE.SphereGeometry(0.075, 10, 8).translate(x, 1.4, -0.215), 0xffffff),
+      tint(new THREE.SphereGeometry(0.036, 8, 6).translate(x * 0.9, 1.395, -0.275), 0x1c120c),
+      tint(new THREE.BoxGeometry(0.15, 0.035, 0.05).rotateZ(x * 1.8).translate(x, 1.485, -0.25), beard, 'plain'),
     ]),
+    tint(new THREE.SphereGeometry(0.06, 10, 8).scale(1, 1.1, 1.2).translate(0, 1.33, -0.285), 0xc98558),
+    ...[0, 1, 2].flatMap((row) => Array.from({ length: 5 - row }, (_, i) => {
+      const k = i - (4 - row) / 2;
+      return tint(new THREE.SphereGeometry(0.068, 8, 6).translate(k * 0.085, 1.235 - row * 0.085, -0.235 + Math.abs(k) * 0.035 + row * 0.012), beard, 'fur');
+    })),
     ...[-1, 1].map((s) => tint(new THREE.SphereGeometry(0.12, 8, 6).scale(1, 0.55, 1.4).translate(s * 0.15, 0.06, -0.06), 0x8a5636)),
   ]);
 }
 
-const handsGeometry = () => merge([-1, 1].map((s) => tint(new THREE.SphereGeometry(0.09, 10, 8).translate(s * 0.34, 0.95, -0.26), SKIN)));
+const handsGeometry = () => merge([-1, 1].flatMap((s) => [tint(new THREE.SphereGeometry(0.09, 10, 8).translate(s * 0.34, 0.95, -0.26), SKIN), tint(new THREE.TorusGeometry(0.075, 0.022, 5, 12).translate(s * 0.34, 0.95, -0.19), 0xf0b632)]));
 
 const LABEL_FONT = '48px "Lilita One", "Arial Rounded MT Bold", ui-rounded, "Trebuchet MS", system-ui, sans-serif';
 
@@ -72,9 +83,9 @@ interface View { root: THREE.Group; stack: THREE.Mesh[]; tag: THREE.Sprite; name
 export class PlayersView {
   readonly group = new THREE.Group();
   private readonly views = new Map<string, View>();
-  private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly material = comicMaterial();
   private readonly hands = handsGeometry();
-  private readonly bricks = Array.from({ length: 8 }, (_, k) => tint(new THREE.BoxGeometry(0.4, 0.22, 0.34), brickColor(k, 1).getHex()));
+  private readonly bricks = Array.from({ length: 8 }, (_, k) => brickGeometry(0.4, 0.22, 0.34, brickColor(k, 1).getHex()));
 
   private create(id: string, name: string): View {
     const root = new THREE.Group();

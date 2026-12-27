@@ -3,6 +3,7 @@ import { CART } from '../data/buildings';
 import { updateBelt } from './belts';
 import { crewGain } from './crew';
 import { updateGolem, workJob } from './golems';
+import { updateStall } from './stall';
 import { freshGoods } from './logistics';
 import { clayRoom, drySpeed, isStation, updatePower, updateStation } from './stations';
 import type { Game, Mold, Station } from './state';
@@ -71,6 +72,8 @@ export function step(g: Game, dt = TICK) {
       }
     } else if (m.kind === 'belt') {
       updateBelt(g, m, dt);
+    } else if (m.kind === 'stall') {
+      updateStall(g, m);
     } else if (m.kind === 'golem') {
       if (!workJob(g, m, dt)) updateGolem(g, m, reserved, dt);
     } else if (isStation(m)) {

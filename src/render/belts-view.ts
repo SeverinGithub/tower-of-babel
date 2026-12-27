@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import { comicMaterial } from './comic-material';
 import { BELT } from '../data/balance';
 import { beltEnd, beltLength, jamStart, pathPoint } from '../sim/belts';
 import { portAt, quarter } from '../sim/grid';
 import type { Belt, Game } from '../sim/state';
 import { brickColor } from './brick-colors';
-import { box, merge, tint } from './world';
+import { BRONZE, DARK, PALE, WOOD } from './parts';
+import { box, brickGeometry, merge, tint, type Surface } from './shapes';
 
-const WOOD = 0x9a6a3c, DARK = 0x6f4826;
 const MAX_PIECES = 4000, MAX_BRICKS = 9000, MAX_SLATS = 400;
 /** Höhe der Lauffläche über dem Boden. */
 const TOP = 0.34;
@@ -17,17 +18,20 @@ const JAM_LENGTH = 5;
 
 /** Eine Zelle Band entlang +z. */
 export const beltPiece = () => merge([
-  box(0.07, 0.13, 1.02, 0.33, TOP - 0.02, 0, WOOD), box(0.07, 0.13, 1.02, -0.33, TOP - 0.02, 0, WOOD),
-  box(0.06, TOP, 0.06, 0.33, TOP / 2 - 0.05, 0, DARK), box(0.06, TOP, 0.06, -0.33, TOP / 2 - 0.05, 0, DARK),
+  ...[-1, 1].flatMap((s) => [
+    box(0.09, 0.15, 1.02, s * 0.34, TOP - 0.02, 0, WOOD), box(0.08, TOP, 0.08, s * 0.34, TOP / 2 - 0.05, 0, DARK), tint(new THREE.IcosahedronGeometry(0.035, 0).translate(s * 0.39, TOP - 0.02, 0.24), BRONZE), tint(new THREE.IcosahedronGeometry(0.035, 0).translate(s * 0.39, TOP - 0.02, -0.24), BRONZE),
+  ]),
+  // Rollen unter dem Band und ein Querholz
+  ...[-0.25, 0.25].map((z) => tint(new THREE.CylinderGeometry(0.05, 0.05, 0.62, 7).rotateZ(Math.PI / 2).translate(0, TOP - 0.075, z), PALE)), box(0.62, 0.06, 0.06, 0, 0.12, 0, DARK),
 ]);
 /** Viertelring für eine Kurve, die von hinten kommt und nach rechts (+x) geht. */
-function bend(inner: number, outer: number, h: number, y: number, color: number) {
+function bend(inner: number, outer: number, h: number, y: number, color: number, surface?: Surface) {
   const shape = new THREE.Shape();
   shape.absarc(0, 0, outer, Math.PI / 2, Math.PI, false);
   shape.absarc(0, 0, inner, Math.PI, Math.PI / 2, true);
   // Mitte des Rings ist die Ecke rechts hinten
   return tint(new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 8 }).rotateX(-Math.PI / 2)
-    .scale(1, 1, -1).translate(0.5, y - h / 2, -0.5), color);
+    .scale(1, 1, -1).translate(0.5, y - h / 2, -0.5), color, surface);
 }
 /** Durch das Spiegeln liefen die Dreiecke falsch herum. */
 function flip(geo: THREE.BufferGeometry) {
@@ -42,10 +46,7 @@ const bendFrame = () => merge([
   box(0.06, TOP, 0.06, -0.07, TOP / 2 - 0.05, 0.07, DARK), box(0.06, TOP, 0.06, 0.37, TOP / 2 - 0.05, -0.37, DARK),
 ]);
 const arrow = () => merge([1, -1].map((s) =>
-  new THREE.BoxGeometry(0.3, 0.012, 0.075).rotateY(s * 0.55).translate(s * 0.115, 0, 0)).map((g) => {
-  g.deleteAttribute('uv');
-  return g;
-}));
+  tint(new THREE.BoxGeometry(0.3, 0.012, 0.075).rotateY(s * 0.55).translate(s * 0.115, 0, 0), 0xe2c083)));
 
 const RUNNING = new THREE.Color(0x5b4630), JAMMED = new THREE.Color(0xc23f26);
 /** Wird mit der Holzfarbe malgenommen. Auch von der Seite soll man den Stau sehen. */
@@ -55,13 +56,13 @@ const PLAIN = new THREE.Color(1, 1, 1), ALARM = new THREE.Color(2.6, 0.45, 0.4);
 export class BeltsView {
   readonly group = new THREE.Group();
   private readonly frames: THREE.InstancedMesh;
-  private readonly surface = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.05, 1.01), new THREE.MeshLambertMaterial(), MAX_PIECES);
+  private readonly surface = new THREE.InstancedMesh(tint(new THREE.BoxGeometry(0.6, 0.05, 1.01), 0xffffff, 'cloth'), comicMaterial(), MAX_PIECES);
   private readonly bendFrames: THREE.InstancedMesh;
   private readonly bendSurface: THREE.InstancedMesh;
   /** Für jede gezeichnete Zelle das Band, ihre Nummer darin und wo sie in welchem Mesh liegt. */
   private tiles: { belt: number; at: number; bend: boolean; i: number }[] = [];
-  private readonly slats = new THREE.InstancedMesh(arrow(), new THREE.MeshLambertMaterial({ color: 0xe2c083 }), MAX_SLATS);
-  private readonly bricks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.26, 0.36), new THREE.MeshLambertMaterial(), MAX_BRICKS);
+  private readonly slats = new THREE.InstancedMesh(arrow(), comicMaterial(), MAX_SLATS);
+  private readonly bricks = new THREE.InstancedMesh(brickGeometry(0.4, 0.26, 0.36), comicMaterial(), MAX_BRICKS);
   private readonly draft: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly o = new THREE.Object3D();
   private readonly shown = new Uint8Array(MAX_BRICKS);
@@ -70,10 +71,10 @@ export class BeltsView {
   private jams = '';
 
   constructor() {
-    this.frames = new THREE.InstancedMesh(beltPiece(), new THREE.MeshLambertMaterial({ vertexColors: true }), MAX_PIECES);
+    this.frames = new THREE.InstancedMesh(beltPiece(), comicMaterial(), MAX_PIECES);
     this.draft = new THREE.InstancedMesh(new THREE.BoxGeometry(0.92, 0.12, 0.92), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.65 }), BELT.maxPieces + 1);
     this.bendFrames = new THREE.InstancedMesh(bendFrame(), this.frames.material, MAX_PIECES);
-    const top = flip(bend(0.2, 0.8, 0.05, TOP, 0xffffff));
+    const top = flip(bend(0.2, 0.8, 0.05, TOP, 0xffffff, 'cloth'));
     this.bendSurface = new THREE.InstancedMesh(top, this.surface.material, MAX_PIECES);
     for (const m of [this.frames, this.surface, this.bendFrames, this.bendSurface, this.slats, this.bricks, this.draft]) {
       m.frustumCulled = false;

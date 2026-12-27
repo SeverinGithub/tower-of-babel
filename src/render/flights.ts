@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { comicMaterial } from './comic-material';
 import { FLIGHT } from '../data/buildings';
 import { BLOCK_HEIGHT, type Block } from '../sim/blueprint';
 import { brickColor } from './brick-colors';
-import { box, merge, tint } from './world';
+import { box, brickGeometry, merge, tint } from './shapes';
 
 const MAX = 160;
 type Style = 'arc' | 'stork' | 'lift';
@@ -16,8 +17,8 @@ const bird = () => merge([
 /** Ziegel auf dem Weg von einer Maschine zum Turm. */
 export class Flights {
   readonly group = new THREE.Group();
-  private readonly bricks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), new THREE.MeshLambertMaterial(), MAX);
-  private readonly birds = new THREE.InstancedMesh(bird(), new THREE.MeshLambertMaterial({ vertexColors: true }), MAX);
+  private readonly bricks = new THREE.InstancedMesh(brickGeometry(0.9, 0.7, 0.9), comicMaterial(), MAX);
+  private readonly birds = new THREE.InstancedMesh(bird(), comicMaterial(), MAX);
   private list: (Flight & { kind: number })[] = [];
   private readonly o = new THREE.Object3D();
   private readonly p = new THREE.Vector3();

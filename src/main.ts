@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { CRATE, FAN, HOPPER, PLAYER, TREADMILL, UPGRADES, type ItemKind, type MachineKind, type UpgradeKind } from './data/balance';
 import { STATIONS, isStationKind } from './data/buildings';
 import { addGolems, applyAdmin, buildAll, fillHands, fillLayers, maxUpgrades, supplyAll, teleport, type AdminOptions } from './admin';
-import { ad, items, st, t } from './i18n/de';
+import { ad, items, st, stallText, t } from './i18n/de';
 import { computeAim, onPlane, type Aim } from './input/aim';
 import { BeltTool } from './input/belt-tool';
 import { Controls } from './input/controls';
 import { LIE_TIME, lieOnBench } from './render/bench';
 import { BirdsView } from './render/birds-view';
+import { ComicPipeline } from './render/comic-pipeline';
 import { Effects } from './render/effects';
 import { Flights } from './render/flights';
 import { Hands } from './render/hands';
@@ -157,14 +158,16 @@ function coopInfo(): CoopInfo {
 }
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 1800);
 camera.rotation.order = 'YXZ';
+const pipeline = new ComicPipeline(renderer);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
+  pipeline.resize();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -288,6 +291,7 @@ function handleEvents() {
       case 'take': if (e.by === player.id) { sound.take(); hands.bump(0.7); } break;
       case 'moldReady': effects.burst(e.x, 0.5, e.z, 5, 0xfff3d6, 0.7, 0.08, -0.6); break;
       case 'buy': sound.buy(); effects.burst(e.x, 0.3, e.z, 10, 0xe8cf9b, 1.1, 0.13); break;
+      case 'hire': if (e.by === player.id) ui.toast(stallText.hired(e.name)); break;
       case 'remove': sound.remove(); effects.burst(e.x, 0.3, e.z, 14, 0xe8cf9b, 1.1, 0.15); break;
       case 'place': {
         const b = game.tower.blueprint.blocks[e.blockId], y = (b.layer + 1) * BLOCK_HEIGHT;
@@ -378,7 +382,7 @@ function act(aim: Aim, dt: number) {
   }
   const clicked = controls.hit('Left');
   // Umschalten, Trommeln und Einsteigen nur mit einem frischen Klick, nicht beim Halten
-  const once = aim.command?.type === 'use' && aim.action !== null && Object.values(st.use).some((v) => aim.action!.startsWith(v!));
+  const once = aim.command?.type === 'hire' || aim.command?.type === 'use' && aim.action !== null && Object.values(st.use).some((v) => aim.action!.startsWith(v!));
   if (once && !clicked) return;
   if (!aim.command || !(clicked || controls.mouse.left) || (cooldown > 0 && !clicked)) return;
   if (run(aim.command)) cooldown = aim.command.type === 'placeBlock' ? 0.13 : 0.32;
@@ -572,7 +576,7 @@ function tick(dt: number) {
   effects.update(dt);
   flights.update(dt);
   hands.update(player, dt, moving, player.clay / clayLimit(game), game.upgrades.bowl > 0, player.blowing !== null);
-  if (!document.hidden) renderer.render(world.scene, camera);
+  if (!document.hidden) pipeline.render(world.scene, camera);
   if (!document.hidden) tower.afterRender();
 
   if (admin) applyAdmin(game, admin);

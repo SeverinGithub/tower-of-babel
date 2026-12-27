@@ -1,12 +1,8 @@
-// Schafftis an Maschinen: wer wo arbeitet und was das bringt. Das Tragen zum Turm steht in golems.ts.
+// Schaftis an Maschinen: wer wo arbeitet und was das bringt. Das Tragen zum Turm steht in golems.ts.
 import { GOLEM } from '../data/balance';
-import { CREW, SCHAFFTI, STATS, type Stats3 } from '../data/crew';
+import { CREW, SCHAFFTI } from '../data/crew';
 import { GRID } from '../data/grid';
-import { random, type Game, type Golem, type Machine } from './state';
-
-/** Würfelt die Werte eines neuen Schafftis aus dem gespeicherten Seed. */
-export const rollStats = (g: Game) => Object.fromEntries(STATS.map((s) =>
-  [s, SCHAFFTI.min + Math.floor(random(g) * (SCHAFFTI.max - SCHAFFTI.min + 1))])) as Stats3;
+import { type Game, type Golem, type Machine } from './state';
 
 const above = (points: number) => points - SCHAFFTI.average;
 export const carryOf = (m: Golem) => GOLEM.carry + above(m.stats.strength) * SCHAFFTI.carryPerPoint;
@@ -20,9 +16,9 @@ export const isWorking = (m: Golem) => m.job !== null && m.phase === 'fetch' && 
 
 const sum = (g: Game, m: Machine, f: (points: number) => number) =>
   crewOf(g, m).reduce((n, o) => n + (isWorking(o) ? f(o.stats[CREW[m.kind]!.stat]) : 0), 0);
-/** Um diesen Anteil schneller arbeitet die Maschine durch ihre Schafftis. */
+/** Um diesen Anteil schneller arbeitet die Maschine durch ihre Schaftis. */
 export const crewGain = (g: Game, m: Machine) => sum(g, m, (n) => n * SCHAFFTI.gain);
-/** Handarbeit der Schafftis. 1 ist so schnell wie ein Spieler. */
+/** Handarbeit der Schaftis. 1 ist so schnell wie ein Spieler. */
 export const crewHands = (g: Game, m: Machine) => sum(g, m, (n) => SCHAFFTI.hand + n * SCHAFFTI.handPerPoint);
 
 /** Platz Nummer `i` vor der Maschine. Vorn liegen nie Anschlüsse für Bänder. */
@@ -31,7 +27,7 @@ export function slotSpot(m: Machine, i: number) {
   return { x: m.x + side * cos + front * sin, z: m.z - side * sin + front * cos };
 }
 
-/** Holt den freien Schaffti, der hier am meisten bringt. Bei Gleichstand kommt der nächste. */
+/** Holt den freien Schafti, der hier am meisten bringt. Bei Gleichstand kommt der nächste. */
 export function assign(g: Game, m: Machine) {
   const crew = CREW[m.kind];
   if (!crew || crewOf(g, m).length >= crew.slots) return false;
