@@ -2,7 +2,7 @@
 
 Ein 3D-Incremental-Game im Browser: Du schöpfst Lehm am Euphrat, trocknest Ziegel und füllst damit Block für Block die Blaupause des Turms von Babel. Jeder Block bringt Geld, und nach und nach übernehmen Maschinen und Lehmlinge die Arbeit.
 
-**Stand:** Die erste rohe Alpha ist spielbar, vom ersten Klumpen Lehm bis zur Turmspitze (23.034 Blöcke, 157,5 m). Als Nächstes: gemeinsam spielen und die Startwerte anpassen ([Issue 2](../../issues/2)).
+**Stand:** Die erste rohe Alpha ist spielbar, vom ersten Klumpen Lehm bis zur Turmspitze (23.034 Blöcke, 157,5 m). Bis zu acht Spieler bauen gemeinsam. Als Nächstes: die Startwerte anpassen ([Issue 2](../../issues/2)).
 
 ## Spiel starten
 
@@ -27,6 +27,15 @@ Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse
 | Esc | Pause, Einstellungen, zurück ins Hauptmenü |
 
 Der Spielstand liegt im Browser und wird automatisch gespeichert.
+
+## Gemeinsam spielen
+
+1. Einer wählt im Menü „Gemeinsam spielen“ und „Spiel hosten“ und gibt den sechsstelligen Code weiter.
+2. Die anderen öffnen das Spiel, wählen ebenfalls „Gemeinsam spielen“, geben den Code ein und treten bei.
+
+Alle brauchen dieselbe Fassung des Spiels. Der Spielstand liegt beim Host, der eigene Turm der Gäste bleibt unverändert. Schließt der Host das Spiel, ist die Runde vorbei.
+
+Die Browser verbinden sich direkt miteinander (WebRTC). Den Aufbau vermittelt der öffentliche Dienst von [PeerJS](https://peerjs.com). Die Mitspieler können dabei gegenseitig ihre IP-Adresse sehen, und in streng abgeschirmten Netzwerken klappt die Verbindung unter Umständen nicht.
 
 ## Zusammen weiterbauen
 

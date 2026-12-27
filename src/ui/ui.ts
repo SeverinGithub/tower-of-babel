@@ -4,6 +4,7 @@ import { items, num, t } from '../i18n/de';
 import { carryLimit, clayLimit, owned, price } from '../sim/commands';
 import type { Game, Player } from '../sim/state';
 import type { Aim } from '../input/aim';
+import { cleanCode, isCode } from '../net/peer';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => {
   const e = document.createElement(tag);
@@ -23,10 +24,25 @@ export interface UiCallbacks {
   look(v: number): void;
   restart(): void;
   mainMenu(): void;
+  playerName(name: string): void;
+  host(): Promise<void>;
+  stopHosting(): void;
+  join(code: string): void;
+  leave(): void;
+}
+
+/** Stand des gemeinsamen Spiels für das Menü. */
+export interface CoopInfo {
+  role: 'solo' | 'host' | 'guest';
+  name: string;
+  code: string;
+  /** Nur gesetzt, wenn andere diese Adresse auch erreichen. */
+  link: string | null;
+  players: string[];
 }
 
 /** Was Haupt- und Pausenmenü anzeigen. */
-export interface MenuInfo { main: boolean; hasSave: boolean; volume: number; look: number }
+export interface MenuInfo { main: boolean; hasSave: boolean; volume: number; look: number; coop: () => CoopInfo }
 
 const duration = (seconds: number) => {
   const min = Math.floor(seconds / 60);
@@ -52,6 +68,8 @@ export class Ui {
   private lastMoney = -1;
   /** Unterseite im Menü offen: zurück zur ersten Seite. */
   private backToMenu: (() => void) | null = null;
+  /** Zeichnet die offene Koop-Seite neu, wenn jemand kommt oder geht. */
+  private redrawCoop: (() => void) | null = null;
 
   constructor(private readonly cb: UiCallbacks) {
     this.toasts.setAttribute('role', 'status');
@@ -146,7 +164,7 @@ export class Ui {
   setFps(text: string) { this.fps.hidden = false; this.fps.textContent = text; }
   setHud(visible: boolean) { this.hud.hidden = !visible; }
 
-  close() { this.overlay?.remove(); this.overlay = null; this.cards = []; this.backToMenu = null; }
+  close() { this.overlay?.remove(); this.overlay = null; this.cards = []; this.backToMenu = null; this.redrawCoop = null; }
 
   private open(sheet: HTMLElement) {
     this.close();
@@ -191,8 +209,9 @@ export class Ui {
         }, info.hasSave ? 'quiet' : 'big');
         nav.append(fresh);
       }
-      nav.append(this.button(t.settings, settings), this.button(t.controls, keys));
-      if (!info.main) nav.append(this.button(t.mainMenu, () => this.cb.mainMenu()));
+      nav.append(this.button(t.coop.title, coop), this.button(t.settings, settings), this.button(t.controls, keys));
+      if (info.coop().role === 'guest') nav.append(this.button(t.coop.leave, () => this.cb.leave()));
+      else if (!info.main) nav.append(this.button(t.mainMenu, () => this.cb.mainMenu()));
       sheet.append(nav);
       nav.querySelector('button')!.focus();
     };
@@ -203,6 +222,7 @@ export class Ui {
       this.backToMenu = root;
       back.focus();
     };
+    const coop = () => { sub(t.coop.title, this.coopPage(info.coop(), coop)); this.redrawCoop = coop; };
     const settings = () => {
       const box = el('div', 'settings');
       box.append(
@@ -213,6 +233,82 @@ export class Ui {
     };
     const keys = () => sub(t.controls, el('div', 'keys', t.keys.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')));
     root();
+  }
+
+  private coopPage(info: CoopInfo, redraw: () => void) {
+    const c = t.coop, box = el('div', 'coop');
+    const text = (s: string, cls = '') => { const p = el('p', cls); p.textContent = s; return p; };
+    const field = (label: string, value: string, max: number) => {
+      const wrap = el('label', '', `<span>${label}</span>`), input = el('input');
+      Object.assign(input, { type: 'text', value, maxLength: max, autocomplete: 'off', spellcheck: false });
+      wrap.append(input);
+      return { wrap, input };
+    };
+    if (info.role !== 'solo') {
+      const list = el('ul');
+      for (const name of info.players) { const li = el('li'); li.textContent = name; list.append(li); }
+      if (info.role === 'host') {
+        const code = el('output', 'code');
+        code.textContent = info.code;
+        const copy = (label: string, value: string) => {
+          const b = this.button(label, () => void navigator.clipboard.writeText(value).then(() => { b.textContent = c.copied; }, () => {}));
+          return b;
+        };
+        const row = el('div', 'row');
+        row.append(copy(c.copy, info.code));
+        if (info.link) row.append(copy(c.copyLink, info.link));
+        box.append(text(c.code), code, row);
+      } else box.append(text(c.guestSave));
+      box.append(el('h2', '', c.players), list);
+      if (info.role === 'host') {
+        const stop = this.button(c.stop, () => {
+          if (info.players.length > 1 && !stop.classList.contains('sure')) {
+            stop.classList.add('sure');
+            stop.textContent = c.stopSure;
+            return;
+          }
+          this.cb.stopHosting();
+          redraw();
+        });
+        box.append(stop);
+      }
+      return box;
+    }
+    const name = field(c.name, info.name, 16);
+    name.input.placeholder = c.namePlaceholder;
+    name.input.oninput = () => this.cb.playerName(name.input.value);
+    const error = text('', 'error');
+    error.setAttribute('role', 'alert');
+    const host = this.button(c.host, () => {
+      host.disabled = true;
+      host.textContent = c.opening;
+      error.textContent = '';
+      this.cb.host().then(() => { if (box.isConnected) redraw(); }, () => {
+        host.disabled = false;
+        host.textContent = c.host;
+        error.textContent = c.errors.network;
+      });
+    }, 'big');
+    const form = el('form', 'row'), code = field(c.codeLabel, '', 12);
+    const join = this.button(c.join, () => {});
+    join.disabled = true;
+    code.input.oninput = () => { code.input.value = cleanCode(code.input.value); join.disabled = !isCode(code.input.value); };
+    form.onsubmit = (e) => { e.preventDefault(); if (isCode(code.input.value)) this.cb.join(code.input.value); };
+    form.append(code.wrap, join);
+    box.append(name.wrap, host, text(c.hostInfo, 'small'), form, error);
+    return box;
+  }
+
+  /** Jemand ist gekommen oder gegangen. */
+  coopChanged() { this.redrawCoop?.(); }
+
+  showConnecting(code: string, cancel: () => void) {
+    this.setHud(false);
+    const sheet = el('div', 'sheet menu');
+    const h = el('h1');
+    h.textContent = t.coop.connecting(code);
+    sheet.append(h, this.button(t.coop.cancel, cancel));
+    this.open(sheet);
   }
 
   private menuSheet(info: MenuInfo, title: string) {
