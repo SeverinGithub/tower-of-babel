@@ -35,7 +35,10 @@ export const t = {
   settings: 'Einstellungen', controls: 'Steuerung', mainMenu: 'Hauptmenü', back: 'Zurück',
   volume: 'Lautstärke', look: 'Mausempfindlichkeit',
   progress: (layer: number, of: number, blocks: string, time: string) => `Schicht ${layer} von ${of} · ${blocks} Blöcke · ${time}`,
-  blocks: 'Ziegel gesetzt', layer: (n: number, of: number) => `Schicht ${n} von ${of}`,
+  blocks: 'Ziegel',
+  layer: (n: number, of: number, set: number, size: number, value: number, height: number) =>
+    `Schicht ${n} von ${of} · ${num(set)} / ${num(size)} · Ziegel im Wert von ${value} · ${meters(height)} hoch`,
+  layerDone: (of: number, height: number) => `Alle ${of} Schichten stehen · ${meters(height)} hoch`,
   perMinute: 'pro Minute', carrying: 'Ziegel', clay: 'Lehm',
   shop: 'Baumenü', shopHint: 'Q schließt das Menü',
   upgrades: 'Du selbst', machines: 'Bauen', soldOut: 'Maximal', owned: (n: number) => `${n} vorhanden`,
@@ -91,3 +94,4 @@ export const t = {
 };
 
 export const num = (n: number) => Math.floor(n).toLocaleString('de-DE');
+const meters = (n: number) => `${n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m`;
