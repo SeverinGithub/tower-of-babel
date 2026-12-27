@@ -20,8 +20,18 @@ export interface UiCallbacks {
   buy(kind: ItemKind): void;
   closeShop(): void;
   volume(v: number): void;
+  look(v: number): void;
   restart(): void;
+  mainMenu(): void;
 }
+
+/** Was Haupt- und Pausenmenü anzeigen. */
+export interface MenuInfo { main: boolean; hasSave: boolean; volume: number; look: number }
+
+const duration = (seconds: number) => {
+  const min = Math.floor(seconds / 60);
+  return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`;
+};
 
 export class Ui {
   private readonly root = document.getElementById('ui')!;
@@ -40,6 +50,8 @@ export class Ui {
   private overlay: HTMLElement | null = null;
   private cards: { kind: ItemKind; e: HTMLButtonElement }[] = [];
   private lastMoney = -1;
+  /** Unterseite im Menü offen: zurück zur ersten Seite. */
+  private backToMenu: (() => void) | null = null;
 
   constructor(private readonly cb: UiCallbacks) {
     this.toasts.setAttribute('role', 'status');
@@ -134,7 +146,7 @@ export class Ui {
   setFps(text: string) { this.fps.hidden = false; this.fps.textContent = text; }
   setHud(visible: boolean) { this.hud.hidden = !visible; }
 
-  close() { this.overlay?.remove(); this.overlay = null; this.cards = []; }
+  close() { this.overlay?.remove(); this.overlay = null; this.cards = []; this.backToMenu = null; }
 
   private open(sheet: HTMLElement) {
     this.close();
@@ -143,33 +155,75 @@ export class Ui {
     this.root.append(this.overlay);
   }
 
-  showPause(first: boolean, hasSave: boolean, volume: number) {
-    const sheet = el('div', 'sheet', first ? `<h1>${t.title}</h1><p>${t.subtitle}</p>` : `<h1>${t.paused}</h1>`);
-    const play = el('button', 'big');
-    play.textContent = first && !hasSave ? t.play : t.resume;
-    play.onclick = () => this.cb.play();
-    const row = el('div', 'row');
-    const label = el('label', '', t.volume);
-    const range = el('input');
-    Object.assign(range, { type: 'range', min: '0', max: '1', step: '0.05', value: String(volume) });
-    range.oninput = () => this.cb.volume(Number(range.value));
-    label.append(range);
-    row.append(label);
-    if (hasSave) {
-      const reset = el('button', 'quiet');
-      reset.textContent = t.restart;
-      reset.onclick = () => {
-        if (reset.classList.contains('sure')) return this.cb.restart();
-        reset.classList.add('sure');
-        reset.textContent = t.restartSure;
-      };
-      row.append(reset);
-    }
-    const keys = el('div', 'keys', t.keys.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join(''));
-    sheet.append(play, row, keys);
-    this.open(sheet);
-    play.focus();
+  private button(text: string, onclick: () => void, cls = 'quiet') {
+    const e = el('button', cls);
+    e.textContent = text;
+    e.onclick = onclick;
+    return e;
   }
+
+  private slider(text: string, value: number, min: number, max: number, change: (v: number) => void) {
+    const label = el('label', '', `<span>${text}</span>`), range = el('input');
+    // Erst die Grenzen, dann der Wert, sonst rundet der Browser ihn weg
+    Object.assign(range, { type: 'range', min: String(min), max: String(max), step: '0.05' });
+    range.value = String(value);
+    range.oninput = () => change(Number(range.value));
+    label.append(range);
+    return label;
+  }
+
+  /** Hauptmenü und Pause teilen sich Einstellungen und Steuerung. */
+  showMenu(g: Game, info: MenuInfo) {
+    this.toasts.replaceChildren();
+    const root = () => {
+      const { tower } = g, { layers } = tower.blueprint;
+      const sheet = this.menuSheet(info, info.main ? t.title : t.paused);
+      const status = t.progress(Math.min(tower.activeLayer + 1, layers), layers, num(tower.count), duration(g.time));
+      sheet.append(el('p', '', info.main && !info.hasSave ? t.subtitle : status));
+      const nav = el('nav');
+      if (info.hasSave || !info.main) nav.append(this.button(t.resume, () => this.cb.play(), 'big'));
+      if (info.main) {
+        const fresh = this.button(t.newGame, () => {
+          if (!info.hasSave) return this.cb.play();
+          if (fresh.classList.contains('sure')) return this.cb.restart();
+          fresh.classList.add('sure');
+          fresh.textContent = t.newGameSure;
+        }, info.hasSave ? 'quiet' : 'big');
+        nav.append(fresh);
+      }
+      nav.append(this.button(t.settings, settings), this.button(t.controls, keys));
+      if (!info.main) nav.append(this.button(t.mainMenu, () => this.cb.mainMenu()));
+      sheet.append(nav);
+      nav.querySelector('button')!.focus();
+    };
+    const sub = (title: string, content: HTMLElement) => {
+      const sheet = this.menuSheet(info, title);
+      const back = this.button(t.back, root);
+      sheet.append(content, back);
+      this.backToMenu = root;
+      back.focus();
+    };
+    const settings = () => {
+      const box = el('div', 'settings');
+      box.append(
+        this.slider(t.volume, info.volume, 0, 1, (v) => { info.volume = v; this.cb.volume(v); }),
+        this.slider(t.look, info.look, 0.3, 2.5, (v) => { info.look = v; this.cb.look(v); }),
+      );
+      sub(t.settings, box);
+    };
+    const keys = () => sub(t.controls, el('div', 'keys', t.keys.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')));
+    root();
+  }
+
+  private menuSheet(info: MenuInfo, title: string) {
+    const sheet = el('div', 'sheet menu', `<h1>${title}</h1>`);
+    this.open(sheet);
+    this.overlay!.classList.toggle('main', info.main);
+    return sheet;
+  }
+
+  /** Esc auf einer Unterseite. */
+  back() { this.backToMenu?.(); }
 
   showShop(g: Game) {
     const sheet = el('div', 'sheet shop', `<header><h1>${t.shop}</h1><small>${t.shopHint}</small></header>`);
@@ -199,17 +253,15 @@ export class Ui {
   }
 
   showFinish(g: Game, done: () => void) {
-    const min = Math.floor(g.finishedAt! / 60);
     const rows: [string, string][] = [
-      [t.finish.time, min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`],
+      [t.finish.time, duration(g.finishedAt!)],
       [t.finish.byHand, num(g.stats.placedByHand)], [t.finish.byGolems, num(g.stats.placedByGolems)],
       [t.finish.earned, num(g.stats.earned)], [t.finish.stars, num(g.stats.stars)],
     ];
     const sheet = el('div', 'sheet', `<h1>${t.finish.title}</h1><div class="stats">${rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('')}</div>`);
-    const go = el('button', 'big');
-    go.textContent = t.finish.go;
-    go.onclick = done;
-    sheet.append(go);
+    const nav = el('nav');
+    nav.append(this.button(t.finish.go, done, 'big'), this.button(t.mainMenu, () => this.cb.mainMenu()));
+    sheet.append(nav);
     this.open(sheet);
     this.overlay!.classList.add('side');
     this.toasts.replaceChildren();

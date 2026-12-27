@@ -205,4 +205,18 @@ describe('Spielstand', () => {
     expect(g.tower.count).toBeGreaterThan(851);
     expect(serialize(deserialize(serialize(g)))).toBe(serialize(g));
   });
+
+  it('holt nach dem Versetzen des Turms alle zurück an den Fluss', () => {
+    const a = factory(3);
+    fillLayers(a, 12);
+    run(a, 60);
+    const old = JSON.parse(serialize(a));
+    Object.assign(old, { version: 2, shekel: 10 });
+    Object.assign(old.players.p1, { y: 20, z: -60 });
+    old.machines.push({ id: 99, kind: 'fan', x: 0, z: -25, rot: 0, paid: 60 });
+    const g = deserialize(JSON.stringify(old));
+    expect([g.tower.count, g.shekel, g.players.p1.y]).toEqual([a.tower.count, 70, 0]);
+    expect(g.machines.some((m) => m.id === 99)).toBe(false);
+    expect(g.machines.every((m) => Math.hypot(m.x, m.z - TOWER.z) > TOWER.baseRadius)).toBe(true);
+  });
 });
