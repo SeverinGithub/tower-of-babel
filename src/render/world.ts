@@ -30,7 +30,7 @@ const smooth = (a: number, b: number, v: number) => {
 const RIVER_END = 66;
 
 function groundHeight(x: number, z: number) {
-  const out = Math.max(Math.abs(x) - 52, -z - 50, z - RIVER_END - 6);
+  const out = Math.max(Math.abs(x) - 95, -z - 180, z - RIVER_END - 6);
   const dunes = smooth(0, 60, out) * (5 + 6 * noise(x, z)) + smooth(0, 10, out) * 0.5;
   const river = smooth(WORLD.waterZ, WORLD.waterZ + 2.5, z) * (1 - smooth(RIVER_END - 3, RIVER_END, z));
   return Math.max(0, dunes) * (1 - river) - river * 1.6;
@@ -108,21 +108,23 @@ export class World {
 
   constructor() {
     const { scene } = this;
-    scene.fog = new THREE.Fog(HORIZON, 60, 290);
+    scene.fog = new THREE.Fog(HORIZON, 160, 620);
     scene.add(new THREE.HemisphereLight(0xcfe6ff, 0xc99a5e, 1.55));
 
     const { sun } = this;
-    sun.position.set(-38, 52, 34);
+    sun.position.set(-230, 330, 110);
+    sun.target.position.set(0, 0, -70);
+    scene.add(sun.target);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     const cam = sun.shadow.camera;
-    cam.left = -40; cam.right = 40; cam.top = 40; cam.bottom = -40; cam.near = 5; cam.far = 140;
+    cam.left = -165; cam.right = 165; cam.top = 165; cam.bottom = -130; cam.near = 5; cam.far = 750;
     sun.shadow.bias = -0.0006;
-    sun.shadow.normalBias = 0.05;
+    sun.shadow.normalBias = 0.12;
     scene.add(sun);
 
     const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(400, 24, 16),
+      new THREE.SphereGeometry(850, 24, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false,
         uniforms: { top: { value: new THREE.Color(SKY_TOP) }, low: { value: new THREE.Color(HORIZON) } },

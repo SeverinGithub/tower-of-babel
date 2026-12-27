@@ -1,4 +1,5 @@
-import { BLOCK_HEIGHT, pointToTurn, ringSize, type Block, type Blueprint } from './blueprint';
+import { BLOCK_HEIGHT, BLOCK_SIZE, type Block, type Blueprint } from './blueprint';
+import { stairAt } from './stairs';
 
 /** Welche Blöcke stehen, dazu schnelle Höhen- und Kollisionsabfragen. */
 export class Tower {
@@ -7,22 +8,17 @@ export class Tower {
   activeLayer = 0;
   activeCount = 0;
   private readonly lookup: Int32Array;
-  private readonly ringOffset: number[] = [];
   private readonly columns: number;
   private readonly tops: Uint8Array;
 
   constructor(readonly blueprint: Blueprint) {
     this.placed = new Uint8Array(blueprint.blocks.length);
-    let columns = 0;
-    for (let ring = 0; ring < Math.ceil(blueprint.params.baseRadius); ring++) {
-      this.ringOffset.push(columns);
-      columns += ringSize(ring);
-    }
+    const columns = blueprint.grid ** 2;
     this.columns = columns;
     this.tops = new Uint8Array(columns);
     this.lookup = new Int32Array(columns * blueprint.layers).fill(-1);
     for (const b of blueprint.blocks) {
-      this.lookup[b.layer * columns + this.ringOffset[b.ring] + b.slot] = b.id;
+      this.lookup[b.layer * columns + b.slot] = b.id;
     }
   }
 
@@ -44,8 +40,7 @@ export class Tower {
     this.placed[id] = 1;
     this.count++;
     this.activeCount++;
-    const col = this.ringOffset[b.ring] + b.slot;
-    this.tops[col] = Math.max(this.tops[col], b.layer + 1);
+    this.tops[b.slot] = Math.max(this.tops[b.slot], b.layer + 1);
     if (this.activeCount < this.layerSize(this.activeLayer)) return false;
     this.activeLayer++;
     this.activeCount = 0;
@@ -68,16 +63,19 @@ export class Tower {
   }
 
   private column(x: number, z: number) {
-    const ring = Math.floor(Math.hypot(x, z));
-    if (ring >= this.ringOffset.length) return -1;
-    const n = ringSize(ring);
-    return this.ringOffset[ring] + Math.min(n - 1, Math.floor(pointToTurn(x, z) * n));
+    const { grid, params } = this.blueprint, half = (grid - 1) / 2;
+    const i = Math.round(x / BLOCK_SIZE + half), j = Math.round((z - params.z) / BLOCK_SIZE + half);
+    return i < 0 || j < 0 || i >= grid || j >= grid ? -1 : j * grid + i;
   }
 
-  /** Höhe der obersten gesetzten Fläche. */
+  private stair(x: number, z: number, max?: number) {
+    return stairAt(this.blueprint.params, this.activeLayer, x, z, max);
+  }
+
+  /** Höhe der obersten Fläche, Treppe eingeschlossen. */
   surface(x: number, z: number) {
     const col = this.column(x, z);
-    return col < 0 ? 0 : this.tops[col] * BLOCK_HEIGHT;
+    return Math.max(col < 0 ? 0 : this.tops[col] * BLOCK_HEIGHT, this.stair(x, z));
   }
 
   private solid(col: number, layer: number) {
@@ -88,15 +86,17 @@ export class Tower {
 
   /** Höchster Boden, der von `feet` aus mit einer Stufe erreichbar ist. */
   ground(x: number, z: number, feet: number, stepUp: number) {
-    const col = this.column(x, z);
-    if (col < 0) return 0;
+    const col = this.column(x, z), stair = this.stair(x, z, feet + stepUp);
+    if (col < 0) return stair;
     let layer = Math.min(this.tops[col], Math.floor((feet + stepUp) / BLOCK_HEIGHT + 1e-6));
     while (layer > 0 && !this.solid(col, layer - 1)) layer--;
-    return layer * BLOCK_HEIGHT;
+    return Math.max(layer * BLOCK_HEIGHT, stair);
   }
 
   /** Steht zwischen `from` und `to` (Höhe) ein Block im Weg? */
   blocked(x: number, z: number, from: number, to: number) {
+    const stair = this.stair(x, z);
+    if (stair > from && stair - 1.5 * BLOCK_HEIGHT < to) return true;
     const col = this.column(x, z);
     if (col < 0) return false;
     const last = Math.min(this.tops[col] - 1, Math.floor((to - 1e-6) / BLOCK_HEIGHT));

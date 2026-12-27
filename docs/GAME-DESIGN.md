@@ -68,32 +68,38 @@ Ein Monument wirkt erst, wenn es ganz steht. Besseres Material macht den Segen s
 
 ## Die Turmform
 
-`src/sim/blueprint.ts` erzeugt die Blaupause: konzentrische Blockringe, ein sich verjüngender Rundturm, Bogenfenster und eine Terrasse, die als durchgehende Spirale nach oben läuft.
+`src/sim/blueprint.ts` erzeugt die Blaupause: ein hoher, schlanker Rundturm aus geraden Quadern in einem quadratischen Raster, ohne Fenster, mit einer Terrasse, die als durchgehende Spirale nach oben läuft. Er steht rund 67 m hinter dem Arbeitsplatz am Fluss.
 
-| Turm | Blöcke | Schichten | Umrundungen | Höhe |
+| Blöcke | Schichten | Umrundungen | Höhe | Durchmesser unten |
 | --- | --- | --- | --- | --- |
-| Alpha | 4.857 | 32 | 4 | 19,2 m |
-| Groß | 44.521 | 64 | 8 | 38,4 m |
+| 23.034 | 63 | 7 | 157,5 m | 108 m |
+
+Ein Quader misst 3 × 3 × 2,5 m, ungefähr wie im Vorbild. Dessen Höhe ergibt sich aus 65 m und 26 Schichten, die Breite ist aus Screenshots geschätzt.
+
+Auf der Terrasse liegt innen eine flache Wendeltreppe (`src/sim/stairs.ts`), weil eine Blockstufe zu hoch zum Gehen ist. Sie beginnt vor dem Turm auf dem Boden, endet immer an der aktiven Schicht und wächst mit jeder fertigen Schicht. Ein Sprung reicht genau auf einen Block, so kommt man auch aus Baulücken heraus.
 
 Gebaut wird Schicht für Schicht. Nur die aktive Schicht leuchtet, der Rest der Blaupause ist unsichtbar. Mit gedrückter Taste B sieht man den ganzen Turm als schwaches Geisterbild.
 
-Die Terrasse ist nur begehbar, wenn die Schichten darunter fertig sind. Wo die aktive Schicht gerade liegt, führt die Rampe also immer bis knapp darunter.
+Die Terrasse ist nur begehbar, wenn die Schichten darunter fertig sind. Die Treppe führt deshalb immer genau bis zur aktiven Schicht.
 
 ## Startwerte
 
 Die Werte stehen in `src/data/balance.ts`, nur dort. Hier steht, was sie bewirken sollen und was wir dazu gemessen haben.
 
-Zielgefühl: erster Kauf nach etwa 2 Minuten, erste Maschine nach etwa 5, erster Lehmling nach etwa 15. Der Alpha-Turm soll in rund 2 Stunden fertig sein.
+Zielgefühl: erster Kauf nach etwa 2 Minuten, erste Maschine nach etwa 5, erster Lehmling nach etwa 15. Der Turm soll in rund 4 Stunden fertig sein.
 
-Die ersten Schätzungen waren viel zu zäh (erster Lehmling nach 55 Minuten). Mit den aktuellen Werten braucht ein simulierter Spieler:
+Mit den aktuellen Werten braucht ein simulierter Spieler:
 
 | Moment | Spielzeit |
 | --- | --- |
-| Erster Kauf | 0,7 min |
-| Erste Maschine (Fächer) | 5 min |
-| Ziegelkiste, Lehmtrichter | 9 min, 13 min |
-| Erster Lehmling | 15 min |
-| Turm fertig, mit 17 Lehmlingen | 115 min |
+| Erster Kauf | 1,5 min |
+| Erste Maschine (Fächer) | 7 min |
+| Ziegelkiste, Lehmtrichter | 10 min, 14 min |
+| Erster Lehmling | 18 min |
+| Halber Turm | 129 min |
+| Turm fertig, mit 50 Lehmlingen | 243 min |
+
+Die Handarbeit ist dabei nur als Zeitmodell gerechnet, nicht Schritt für Schritt gespielt.
 
 Echte Menschen spielen anders. Diese Zahlen ersetzen das Ausprobieren nicht.
 

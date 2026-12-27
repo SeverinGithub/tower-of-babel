@@ -12,7 +12,7 @@ export const PRICES: Record<ItemKind, { base: number; growth: number; max?: numb
   fan: { base: 60, growth: 1.25 },
   crate: { base: 90, growth: 1.25 },
   hopper: { base: 130, growth: 1.3 },
-  golem: { base: 160, growth: 1.22 },
+  golem: { base: 160, growth: 1.1 },
 };
 
 export const REFUND = 0.5;
@@ -34,23 +34,24 @@ export const PLAYER = {
   speedPerLevel: 0.08,
   reach: 5.5,
   /** So weit nach oben oder unten lassen sich Blöcke setzen. */
-  reachUp: 2.5,
-  jump: 5.2,
+  reachUp: 2.6,
+  /** Reicht genau, um auf einen Block zu springen. */
+  jump: 9.4,
   gravity: 16,
   height: 1.7,
   radius: 0.3,
-  /** Etwas mehr als eine Blockhöhe, damit die Rampe begehbar ist. */
+  /** Etwas mehr als ein Tritt der Wendeltreppe. */
   stepUp: 0.68,
 };
 
 export const FAN = { radius: 4, bonus: 1 };
 export const CRATE = { radius: 5, capacity: 60, interval: 0.5 };
 export const HOPPER = { radius: 4.5, interval: 0.5, minZ: 22 };
-export const GOLEM = { carry: 3, speed: 3.2, patience: 4, placeTime: 0.35 };
+export const GOLEM = { carry: 8, speed: 6, patience: 4, placeTime: 0.35 };
 
 export const STAR = { every: 200, duration: 90, factor: 30 };
 
-export const blockValue = (layer: number) => 2 + Math.floor(layer / 3);
+export const blockValue = (layer: number) => 4 + Math.floor(layer / 5);
 
 /** Platzbedarf auf dem Boden als Kreisradius. */
 export const FOOTPRINT: Record<MachineKind, number> = {
@@ -61,8 +62,8 @@ export const WORLD = {
   /** Ab hier beginnt das Lehmufer, danach das Wasser. */
   bankZ: 29.5,
   waterZ: 32,
-  halfWidth: 45,
-  minZ: -45,
+  halfWidth: 85,
+  minZ: -170,
   /** Um den Turm bleibt ein Weg frei. */
   towerMargin: 1.6,
 };
