@@ -1,16 +1,20 @@
-import type { ItemKind } from '../data/balance';
+import { CLAY, TREADMILL, type ItemKind } from '../data/balance';
 import type { Category } from '../data/buildings';
 import type { MonumentKind } from '../sim/monuments';
 
+/** Lehm: unter einem Kilo in Gramm. */
+export const weight = (g: number) => g < 1000 ? `${g} g` : `${(g / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg`;
+
 export const items: Record<ItemKind, { name: string; text: string }> = {
-  mold: { name: 'Form', text: 'Mehr Ziegel gleichzeitig trocknen.' },
+  mold: { name: 'Form', text: `Macht aus ${weight(CLAY.perMold)} Lehm einen Ziegel.` },
   strength: { name: 'Kraft', text: 'Einen Ziegel mehr tragen.' },
   speed: { name: 'Tempo', text: '8 % schneller laufen.' },
-  bowl: { name: 'Größere Schale', text: 'Eine Schaufel füllt eine ganze Form, die Schale reicht für drei.' },
+  bowl: { name: 'Großer Eimer', text: `Fasst ${weight(CLAY.bigCapacity)} Lehm statt ${weight(CLAY.bowlCapacity)}. Das reicht für ${CLAY.bigCapacity / CLAY.perMold} Formen.` },
   fan: { name: 'Palmwedel-Fächer', text: 'Formen im Umkreis trocknen doppelt so schnell.' },
   crate: { name: 'Ziegelkiste', text: 'Sammelt fertige Ziegel aus Formen im Umkreis.' },
   hopper: { name: 'Lehmtrichter', text: 'Füllt Formen im Umkreis. Nur in Ufernähe.' },
   bench: { name: 'Hantelbank', text: 'Trainiere hier Kraft. Jede Stufe trägt einen Ziegel mehr.' },
+  treadmill: { name: 'Laufband', text: `Trainiere hier Tempo. Jede Stufe macht dich ${Math.round(TREADMILL.speedPerLevel * 100)} % schneller.` },
   belt: { name: 'Förderband', text: 'Fährt Ziegel aus einer Kiste bis auf den Turm. Preis pro Meter.' },
   golem: { name: 'Lehmling', text: 'Trägt Ziegel aus der Kiste auf den Turm.' },
   arms: { name: 'Lange Arme', text: 'Weiter greifen und setzen.' },
@@ -64,7 +68,6 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
   gardens: { name: 'Hängende Gärten', text: 'Fertig gebaut: Veredeln und Gold laufen schneller.' },
   lion: { name: 'Löwe von Babylon', text: 'Fertig gebaut: Jeder Block zahlt mehr.' },
   ziggurat: { name: 'Zikkurat', text: 'Fertig gebaut: Alle tragen mehr Ziegel.' },
-  treadmill: { name: 'Laufband', text: 'Trainiere Tempo. Jede Stufe macht dich 3 % schneller.' },
   royalMill: { name: 'Königliches Laufband', text: 'Wie das Laufband, mit 2,5-facher XP.' },
   tea: { name: 'Teetablett', text: 'Ein Schluck Tee: eine Weile 10 % schneller.' },
   awning: { name: 'Sonnensegel', text: 'Schatten für alle: Lehmlinge arbeiten 4 % schneller.' },
@@ -104,7 +107,7 @@ export const st = {
   store: 'E: Ziegel hineinlegen', dismount: 'E: abstellen', improve: (n: number, cost: string) => `U: Ausbau auf Stufe ${n} (${cost})`, level: (n: number) => `Stufe ${n}`,
   swap: 'Block austauschen',
   stock: (n: number, of: number) => `${n} von ${of} Ziegeln`, inOut: (a: number, b: number) => `${a} warten · ${b} fertig`,
-  clay: (n: number, of: number) => `Lehm: ${n} von ${of}`, drying: (p: number) => `Trocknet: ${p} %`,
+  clay: (n: number, of: number) => `Lehm: ${weight(n)} von ${weight(of)}`, drying: (p: number) => `Trocknet: ${p} %`,
   gold: (n: string, of: string) => `Gold: ${n} von ${of}`, heat: (p: number) => `Hitze: ${p} %`, noGold: 'Zu wenig Gold',
   still: 'Steht still: keine Drehung', needsHand: 'Hier muss jemand arbeiten', power: (load: number, cap: number, rpm: number) => `${rpm} Umdrehungen · Belastung ${load} von ${cap}`,
   overload: 'überlastet', noSource: 'Kein Antrieb angeschlossen',
@@ -123,12 +126,22 @@ export const st = {
   monumentDone: (name: string) => `${name} steht! Der Segen wirkt für alle.`,
   locked: (n: string) => `ab ${n} Blöcken`, search: 'Suchen … [F]', nothing: 'Nichts gefunden.', noRecent: 'Hier erscheint, was du zuletzt gebaut hast.',
   toast: { tea: 'Tee tut gut: 10 % schneller', jar: 'Erfrischt: 15 % schneller', hearth: 'Satt: drei Ziegel mehr tragen', lounger: 'Ausgeruht: 50 % mehr XP', drum: 'Die Trommel gibt den Takt vor!', gong: 'Der Gong ruft alle zusammen!', horn: 'Das Widderhorn dröhnt über die Ebene!', quay: 'Handel abgeschlossen' } as Partial<Record<string, string>>,
-  pace: { title: 'Lauftraining', level: (level: number, xp: number, of: number) => `Tempo ${level} · ${xp} / ${of} XP`, up: 'Schneller!', upText: (level: number) => `Stufe ${level} · du läufst jetzt ${level * 3} % schneller`, info: (level: number, of: number) => `Tempo ${level} von ${of}`, max: 'Schneller geht es nicht' },
+};
+
+/** Texte der Admin-Welt. */
+export const ad = {
+  title: 'Admin-Panel', close: 'P schließt das Panel', key: 'Admin', play: 'Weiterspielen', open: 'Admin-Welt', leave: 'Zum normalen Spiel',
+  endless: 'Ohne Grenzen', money: 'Unendlich Geld', gold: 'Unendlich Gold', unlock: 'Alles freigeschaltet',
+  speed: 'Tempo der Fabrik',
+  tower: 'Turm', layer: '1 Schicht füllen', layers: '5 Schichten füllen', up: 'Nach oben', down: 'Zum Fluss',
+  hands: 'Hände füllen', bricks: ['Einfach', 'Poliert', 'Glasiert', 'Golden'], carved: 'Golden, beschriftet',
+  factory: 'Fabrik', buildAll: 'Alle Gebäude aufstellen', golems: '10 Lehmlinge', supply: 'Alle Maschinen füllen', upgrades: 'Alle Upgrades',
+  built: (n: number) => (n ? `${n} Gebäude aufgestellt` : 'Es steht schon alles'),
 };
 
 export const t = {
   title: 'How They Built the Tower of Babel',
-  subtitle: 'Eine Lehmschale. Ein Fluss. 23.034 Blöcke.',
+  subtitle: 'Ein Topf Lehm. Ein Fluss. 23.034 Blöcke.',
   resume: 'Weiterbauen', paused: 'Pause', newGame: 'Neues Spiel', newGameSure: 'Wirklich? Der Turm ist dann weg.',
   coop: {
     title: 'Gemeinsam spielen', name: 'Dein Name', namePlaceholder: 'Baumeister',
@@ -156,15 +169,15 @@ export const t = {
   shop: 'Baumenü', shopHint: 'Q schließt das Menü',
   upgrades: 'Du selbst', machines: 'Bauen', soldOut: 'Maximal', owned: (n: number) => `${n} vorhanden`,
   actions: {
-    scoop: 'Lehm schöpfen', fill: 'Form füllen', take: 'Ziegel nehmen', place: 'Ziegel setzen', train: 'Trainieren',
+    scoop: 'Lehm schöpfen', fill: 'Form füllen', take: 'Ziegel nehmen', place: 'Ziegel setzen', train: 'Trainieren', run: 'Loslaufen',
     beltStart: 'Maustaste halten und Band ziehen · Rechtsklick: abbrechen', beltExtend: 'Maustaste halten: Band verlängern',
     beltDraw: (m: number, cost: string) => `${m} m · ${cost} Schekel · loslassen: bauen`,
     blow: 'Rechtsklick halten: trocken pusten', build: 'Klick: bauen · R: drehen · Rechtsklick: abbrechen',
   },
   info: {
-    drying: (p: number) => `Trocknet: ${p} %`, clayNeeded: (n: number, of: number) => `Lehm: ${n} von ${of}`,
+    drying: (p: number) => `Trocknet: ${p} %`, clayNeeded: (n: number, of: number) => `Lehm: ${weight(n)} von ${weight(of)}`,
     crate: (n: number, of: number) => `${n} von ${of} Ziegeln`, full: 'Du trägst schon alles, was geht',
-    handsFull: 'Erst die Ziegel verbauen', bowlFull: 'Die Schale ist voll',
+    handsFull: 'Erst die Ziegel verbauen', bowlFull: 'Mehr Lehm passt nicht hinein',
     fan: 'Trocknet alles im Umkreis', hopper: 'Füllt Formen im Umkreis',
     remove: (n: number) => `X: abreißen (+${n})`, tooLow: 'Weiter oben geht es weiter: die Treppe hinauf',
     belt: (n: number, jam: boolean) => jam ? `Stau · ${n} Ziegel auf dem Band` : `${n} Ziegel auf dem Band`,
@@ -182,12 +195,20 @@ export const t = {
     levelUp: 'Stärker!', levelUpText: (level: number, bricks: number) => `Stufe ${level} · du trägst jetzt ${bricks} Ziegel`,
     info: (level: number, of: number) => `Kraft ${level} von ${of}`, max: 'Stärker geht es nicht',
   },
+  treadmill: {
+    title: 'Laufband', keys: '<kbd>W</kbd> oder <kbd>S</kbd> tippen · <kbd>Leertaste</kbd> oder <kbd>Q</kbd> absteigen',
+    speed: (v: number) => `${v.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m/s`,
+    slow: 'Tipp W, so schnell du kannst!', fast: 'Volles Tempo!', gain: (xp: number) => `+${xp.toLocaleString('de-DE', { maximumFractionDigits: 1 })} XP`,
+    level: (level: number, xp: number, of: number) => `Tempo ${level} · ${Math.floor(xp)} / ${of} XP`,
+    levelUp: 'Schneller!', levelUpText: (level: number, percent: number) => `Stufe ${level} · du läufst jetzt ${percent} % schneller`,
+    info: (level: number, of: number) => `Tempo ${level} von ${of}`, max: 'Schneller geht es nicht',
+  },
   hints: {
-    scoop: 'Geh ans Lehmufer am Fluss und schöpfe Lehm. Linke Maustaste, dreimal.',
-    fill: 'Bring den Lehm in eine der Holzformen.',
+    scoop: 'Geh ans Lehmufer am Fluss und schöpfe Lehm. Linke Maustaste, zweimal.',
+    fill: `Bring den Lehm in die Holzformen. In jede passen genau ${weight(CLAY.perMold)}.`,
     blow: 'Schau auf die Form und halte die rechte Maustaste. Pusten trocknet schneller.',
-    take: 'Fertig! Nimm die Ziegel mit der linken Maustaste.',
-    place: 'Dreh dich um: Trag sie zur blauen Blaupause und halte die linke Maustaste.',
+    take: 'Fertig! Nimm den Ziegel mit der linken Maustaste.',
+    place: 'Dreh dich um: Trag ihn zur blauen Blaupause und halte die linke Maustaste.',
     buy: 'Du hast genug für eine neue Form. Q öffnet das Baumenü.',
   },
   toast: {
@@ -201,7 +222,7 @@ export const t = {
     earned: 'Schekel verdient', stars: 'Sternziegel', go: 'Oben umsehen',
   },
   keys: [
-    ['WASD', 'laufen'], ['Shift', 'rennen'], ['Leertaste', 'springen, Hantel drücken'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
+    ['WASD', 'laufen, auf dem Laufband W tippen'], ['Shift', 'rennen'], ['Leertaste', 'springen, Hantel drücken, vom Laufband absteigen'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
     ['Rechtsklick', 'trocken pusten, an Maschinen arbeiten, vom Trainingsgerät aufstehen'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'], ['U', 'Maschine ausbauen'], ['E', 'Ziegel einlagern, Karren abstellen'], ['Esc', 'Pause'],
   ],
 };

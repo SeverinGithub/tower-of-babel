@@ -1,11 +1,6 @@
-import { TRAINING } from '../data/balance';
+import { TRAINING, UPGRADE } from '../data/balance';
 import { REST } from '../data/buildings';
-import { UPGRADE, type MachineKind } from '../data/balance';
 import type { Game, Lift, Player } from './state';
-
-/** Was ein Gerät trainiert: Kraft auf der Bank, Tempo auf dem Laufband. */
-export const statOf = (kind: MachineKind | undefined): 'training' | 'pace' | null =>
-  kind === 'bench' ? 'training' : kind === 'treadmill' || kind === 'royalMill' ? 'pace' : null;
 
 export type LiftQuality = 'perfect' | 'good' | 'miss';
 
@@ -52,17 +47,16 @@ export function lift(g: Game, p: Player, pos: number): boolean {
   l.combo = quality === 'miss' ? 0 : l.combo + 1;
   l.last = quality;
   l.rest = quality === 'miss' ? TRAINING.missRest : TRAINING.rest;
-  const kind = g.machines.find((m) => m.id === l.machineId)?.kind, stat = statOf(kind) ?? 'training';
   const xp = Math.round(TRAINING.xp[quality] * comboFactor(l.combo) * (1 + g.upgrades.gear * UPGRADE.gear)
-    * (kind === 'royalMill' ? REST.royalXp : 1) * (g.time < p.boost.lounger ? 1 + REST.lounger.xp : 1));
+    * (g.time < p.boost.lounger ? 1 + REST.lounger.xp : 1));
   g.events.push({ type: 'lift', quality, combo: l.combo, xp, by: p.id });
 
-  const s = p[stat];
+  const s = p.training;
   s.xp += xp;
   while (s.level < TRAINING.maxLevel && s.xp >= xpForNext(s.level)) {
     s.xp -= xpForNext(s.level);
     s.level++;
-    g.events.push({ type: 'strengthUp', level: s.level, by: p.id, stat });
+    g.events.push({ type: 'strengthUp', level: s.level, by: p.id });
   }
   if (s.level >= TRAINING.maxLevel) { s.xp = 0; p.lift = null; }
   return true;

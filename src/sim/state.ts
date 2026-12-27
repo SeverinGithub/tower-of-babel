@@ -1,6 +1,6 @@
 import { generateBlueprint, TOWER } from './blueprint';
 import { Tower } from './tower';
-import { BENCH_SPOT, UPGRADES, type MachineKind, type UpgradeKind } from '../data/balance';
+import { BENCH_SPOT, MOLD, TREADMILL_SPOT, UPGRADES, type MachineKind, type UpgradeKind } from '../data/balance';
 import type { StationKind } from '../data/buildings';
 import type { Stock } from './stock';
 import type { LiftQuality } from './training';
@@ -11,13 +11,12 @@ export interface Player extends Stock {
   vy: number;
   grounded: boolean;
   yaw: number; pitch: number;
+  /** Lehm im Topf oder Eimer, in Gramm. */
   clay: number;
   /** Form, die gerade angepustet wird, oder Maschine, an der jemand arbeitet. */
   blowing: number | null;
   /** Trainierte Kraft: Stufe und XP seit der letzten Stufe. */
   training: { level: number; xp: number };
-  /** Trainiertes Tempo vom Laufband. */
-  pace: { level: number; xp: number };
   /** Läuft gerade ein Satz an der Hantelbank? */
   lift: Lift | null;
   /** Karren oder Sänfte, die der Spieler gerade schiebt. */
@@ -28,6 +27,10 @@ export interface Player extends Stock {
   outfit: number;
   /** Flug aus der Spielerschleuder. Rechnet jeder für sich selbst. */
   fly: { from: [number, number, number]; to: [number, number, number]; t: number } | null;
+  /** Trainiertes Tempo: Stufe und XP seit der letzten Stufe. */
+  tempo: { level: number; xp: number };
+  /** Läuft gerade auf dem Laufband? */
+  run: Run | null;
 }
 
 export interface Lift {
@@ -40,6 +43,12 @@ export interface Lift {
   /** Restzeit der Hantelbewegung, nur für die Anzeige. */
   rest: number;
   last: LiftQuality | null;
+}
+
+export interface Run {
+  machineId: number;
+  /** Tempo des Bands in Metern pro Sekunde. */
+  speed: number;
 }
 
 interface MachineBase { id: number; x: number; z: number; rot: number; paid: number; level?: number }
@@ -59,6 +68,7 @@ export interface Belt extends MachineBase {
   rev: number; pathRev: number;
 }
 export interface Bench extends MachineBase { kind: 'bench' }
+export interface Treadmill extends MachineBase { kind: 'treadmill' }
 export type GolemPhase = 'fetch' | 'approach' | 'climb' | 'search' | 'deliver' | 'place' | 'return';
 export interface Golem extends MachineBase, Stock {
   kind: 'golem';
@@ -87,7 +97,7 @@ export interface Station extends MachineBase, Stock {
   /** Ziegel, die gerade zum Turm fliegen. */
   air: { block: number; t: number; kind: number }[];
 }
-export type Machine = Mold | Fan | Crate | Hopper | Golem | Bench | Belt | Station;
+export type Machine = Mold | Fan | Crate | Hopper | Golem | Bench | Treadmill | Belt | Station;
 
 export interface Stats {
   scoops: number; filled: number; blown: number; taken: number;
@@ -107,10 +117,14 @@ export type GameEvent =
   | { type: 'layer'; layer: number }
   | { type: 'star'; blockId: number }
   | { type: 'lift'; quality: LiftQuality; combo: number; xp: number; by: string }
-  | { type: 'strengthUp'; level: number; by: string; stat: 'training' | 'pace' }
+  | { type: 'strengthUp'; level: number; by: string }
+  | { type: 'stride'; fast: boolean; by: string }
+  | { type: 'tempoUp'; level: number; by: string }
   | { type: 'finished' };
 
 export interface Game {
+  /** Nur in der Admin-Welt: Freischaltungen gelten nicht. Steht nicht im Spielstand. */
+  unlockAll?: boolean;
   seed: number;
   time: number;
   shekel: number;
@@ -134,8 +148,8 @@ export interface Game {
 export function newPlayer(id: string): Player {
   return {
     id, x: 0, y: 0, z: 20, vy: 0, grounded: true, yaw: Math.PI, pitch: -0.12,
-    clay: 0, bricks: 0, blowing: null, training: { level: 0, xp: 0 }, lift: null,
-    pace: { level: 0, xp: 0 }, ride: null, boost: { tea: 0, jar: 0, hearth: 0, lounger: 0 }, outfit: 0, fly: null,
+    clay: 0, bricks: 0, blowing: null, training: { level: 0, xp: 0 }, lift: null, tempo: { level: 0, xp: 0 }, run: null,
+    ride: null, boost: { tea: 0, jar: 0, hearth: 0, lounger: 0 }, outfit: 0, fly: null,
   };
 }
 
@@ -145,7 +159,7 @@ export function newMachine(id: number, kind: MachineKind, x: number, z: number, 
     case 'mold': return { ...base, kind, clay: 0, dry: 0, bricks: 0 };
     case 'fan': return { ...base, kind };
     case 'crate': return { ...base, kind, bricks: 0, timer: 0 };
-    case 'bench': return { ...base, kind };
+    case 'bench': case 'treadmill': return { ...base, kind };
     case 'belt': return { ...base, kind, path: [x, 0, z], items: [], wares: [], rev: 0, pathRev: 0 };
     case 'hopper': return { ...base, kind, timer: 0 };
     case 'golem': return { ...base, kind, phase: 'fetch', bricks: 0, ramp: 0, target: null, timer: 0 };
@@ -170,8 +184,9 @@ export function emptyGame(seed: number): Game {
 export function newGame(seed = 1): Game {
   const g = emptyGame(seed);
   g.players.p1 = newPlayer('p1');
-  for (const x of [-2.4, 0, 2.4]) g.machines.push(newMachine(g.nextId++, 'mold', x, 24.5, 0, 0));
+  for (const z of MOLD.start.zs) for (const x of MOLD.start.xs) g.machines.push(newMachine(g.nextId++, 'mold', x, z, 0, 0));
   g.machines.push(newMachine(g.nextId++, 'bench', BENCH_SPOT.x, BENCH_SPOT.z, BENCH_SPOT.rot, 0));
+  g.machines.push(newMachine(g.nextId++, 'treadmill', TREADMILL_SPOT.x, TREADMILL_SPOT.z, TREADMILL_SPOT.rot, 0));
   return g;
 }
 

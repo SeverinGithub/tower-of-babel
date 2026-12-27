@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CLAY } from '../data/balance';
 import { STATIONS, isStationKind } from '../data/buildings';
 import { CELL, isMonument, monumentCells, monumentFactor } from '../sim/monuments';
 import { powered, powerLinks } from '../sim/power';
@@ -114,12 +115,12 @@ export class StationsView {
       return;
     }
     if (m.kind === 'clayPile') {
-      const n = Math.min(12, Math.ceil(m.clay / 5));
+      const n = Math.min(12, Math.ceil(m.clay / (CLAY.perMold * 5)));
       for (let i = 0; i < n; i++) put(Math.cos(i * 2.4) * (0.75 - i * 0.05), 0.2 + i * 0.05, Math.sin(i * 2.4) * (0.75 - i * 0.05), -1);
       return;
     }
     if (m.kind === 'rack') {
-      const kinds = m.out.bricks > 0 ? listKinds(m.out, 12) : new Array<number>(Math.min(12, m.clay)).fill(-1);
+      const kinds = m.out.bricks > 0 ? listKinds(m.out, 12) : new Array<number>(Math.min(12, Math.floor(m.clay / CLAY.perMold))).fill(-1);
       kinds.forEach((k, i) => put(-0.86 + (i % 6) * 0.34, 0.66, i < 6 ? -0.36 : 0.36, k));
       return;
     }

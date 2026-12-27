@@ -6,6 +6,7 @@ export class Sound {
   private streak = 0;
   private lastPlace = 0;
   private busy = 0;
+  private foot = false;
   volume = 0.6;
 
   /** Erst nach einer Eingabe des Spielers erlaubt. */
@@ -42,9 +43,9 @@ export class Sound {
     o.stop(t + dur + 0.02);
   }
 
-  private hiss(freq: number, q: number, dur: number, gain: number) {
+  private hiss(freq: number, q: number, dur: number, gain: number, delay = 0) {
     if (!this.ctx || !this.master || !this.noise) return;
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime + delay;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noise;
     f.type = 'bandpass';
@@ -66,6 +67,11 @@ export class Sound {
   remove() { this.hiss(400, 1, 0.25, 0.6); }
   star() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.5, 0.12, 'sine', i * 0.09)); }
 
+  /** Ein Vogel fliegt auf: ein paar schnelle, leiser werdende Flügelschläge. */
+  flutter(nearness: number) {
+    for (let i = 0; i < 6; i++) this.hiss(700 + Math.random() * 500, 0.9, 0.07, 0.2 * nearness * (1 - i / 7), i * 0.09);
+  }
+
   /** Hantelzug: Mit der Combo steigt der Ton. */
   lift(quality: 'perfect' | 'good' | 'miss', combo: number) {
     this.hiss(260, 0.8, 0.3, 0.3);
@@ -84,6 +90,14 @@ export class Sound {
     if (kind === 'drum') [0, 0.22, 0.44, 0.55, 0.66].forEach((d) => this.tone(96, 0.24, 0.6, 'sine', d, 0.5));
     if (kind === 'gong') [98, 147, 233, 311].forEach((f) => this.tone(f, 3, 0.16, 'sine', 0, 0.97));
     if (kind === 'horn') [147, 220, 294].forEach((f, i) => this.tone(f, 1.8, 0.1, 'sawtooth', i * 0.12, 1.03));
+  }
+
+  /** Ein Schritt auf den Latten, links und rechts klingen verschieden. */
+  stride(fast: boolean) {
+    this.foot = !this.foot;
+    this.hiss(this.foot ? 420 : 520, 1.2, 0.07, 0.35);
+    this.tone(this.foot ? 105 : 125, 0.09, 0.3, 'sine', 0, 0.6);
+    if (fast) this.tone(this.foot ? 523 : 659, 0.07, 0.04, 'triangle', 0.01);
   }
 
   /** Klack. Wer zügig setzt, hört eine kleine Tonleiter. */

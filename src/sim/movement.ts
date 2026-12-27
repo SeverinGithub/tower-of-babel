@@ -1,4 +1,4 @@
-import { FOOTPRINT, PLAYER, WORLD } from '../data/balance';
+import { FOOTPRINT, PLAYER, TREADMILL, WORLD } from '../data/balance';
 import { FLIGHT, LITTER, CART, REST, STATIONS, WALKWAY, isStationKind } from '../data/buildings';
 import { BLOCK_HEIGHT } from './blueprint';
 import { blessing } from './monuments';
@@ -30,7 +30,7 @@ export function deckAt(m: Machine, x: number, z: number) {
 export function paceOf(g: Game, p: Player) {
   const ride = p.ride === null ? undefined : g.machines.find((m) => m.id === p.ride)?.kind;
   const walkway = p.y < 0.5 && g.machines.some((m) => m.kind === 'walkway' && Math.hypot(m.x - p.x, m.z - p.z) < WALKWAY.half);
-  return (1 + PLAYER.speedPerLevel * g.upgrades.speed + PLAYER.pacePerLevel * p.pace.level
+  return (1 + PLAYER.speedPerLevel * g.upgrades.speed + TREADMILL.speedPerLevel * p.tempo.level
     + (g.time < p.boost.tea ? REST.tea.speed : 0) + (g.time < p.boost.jar ? REST.jar.speed : 0))
     * (1 + blessing(g, 'procession')) * (walkway ? WALKWAY.speed : 1) * (ride === 'litter' ? LITTER.speed : ride === 'cart' ? CART.speed : 1);
 }

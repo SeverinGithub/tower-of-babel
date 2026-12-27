@@ -1,6 +1,6 @@
 import { REST, STATIONS, isStationKind } from '../data/buildings';
 import {
-  BELT, blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, WORLD,
+  BELT, blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, TRAINING, TREADMILL, WORLD,
   type ItemKind, type MachineKind, type UpgradeKind,
 } from '../data/balance';
 import { beltCost, cutBelt, nearestPiece, planBelt, takeFromBelt } from './belts';
@@ -9,7 +9,8 @@ import { newMachine, random, type Belt, type Game, type Machine, type Player, ty
 import { capacityOf, isStore } from './logistics';
 import { blessing, isMonument } from './monuments';
 import { bestKind, kindValue, moveBricks, removeBricks } from './stock';
-import { lift, newLift, statOf } from './training';
+import { lift, newLift } from './training';
+import { isMill, newRun, stride } from './treadmill';
 import { dismount, improveCost, reachOf, storeBricks, swapBlock, useStation } from './use';
 
 export type Command =
@@ -24,6 +25,7 @@ export type Command =
   | { type: 'cutBelt'; playerId: string; machineId: number; at: number }
   | { type: 'startTraining'; playerId: string; machineId: number }
   | { type: 'lift'; playerId: string; pos: number }
+  | { type: 'stride'; playerId: string; speed: number }
   | { type: 'stopTraining'; playerId: string }
   /** Benutzen: nehmen, abgeben, trommeln, trinken, je nach Gebäude. */
   | { type: 'use'; playerId: string; machineId: number }
@@ -42,7 +44,7 @@ export function carryLimit(g: Game, p: Player) {
 }
 /** Ab so vielen Blöcken am Turm gibt es das Gebäude zu kaufen. */
 export const unlockAt = (kind: ItemKind) => (isStationKind(kind) ? STATIONS[kind].unlock : 0);
-export const unlocked = (g: Game, kind: ItemKind) => g.tower.count >= unlockAt(kind);
+export const unlocked = (g: Game, kind: ItemKind) => !!g.unlockAll || g.tower.count >= unlockAt(kind);
 export const clayLimit = (g: Game) => (g.upgrades.bowl ? CLAY.bigCapacity : CLAY.bowlCapacity);
 
 export function owned(g: Game, kind: ItemKind) {
@@ -51,8 +53,8 @@ export function owned(g: Game, kind: ItemKind) {
   return g.machines.filter((m) => m.kind === kind && m.paid > 0).length;
 }
 
-/** Die Hantelbank vom Start gehört zum Platz. Früher gekaufte lassen sich weiter abreißen. */
-export const isFixed = (m: Machine) => m.kind === 'bench' && m.paid === 0;
+/** Hantelbank und Laufband vom Start gehören zum Platz. Früher gekaufte lassen sich weiter abreißen. */
+export const isFixed = (m: Machine) => (m.kind === 'bench' || m.kind === 'treadmill') && m.paid === 0;
 /** Ein angefangenes Monument reißt niemand aus Versehen ab. */
 export const isPermanent = (m: Machine) => isFixed(m) || (isMonument(m.kind) && (m as { bricks: number }).bricks > 0);
 
@@ -132,7 +134,7 @@ export function execute(g: Game, c: Command): boolean {
   switch (c.type) {
     case 'scoop': {
       if (!atClay(p.z + PLAYER.reach) || p.bricks > 0 || p.clay >= clayLimit(g)) return false;
-      p.clay = Math.min(clayLimit(g), p.clay + (g.upgrades.bowl ? CLAY.bigScoop : 1));
+      p.clay = Math.min(clayLimit(g), p.clay + (g.upgrades.bowl ? CLAY.bigScoop : CLAY.scoop));
       g.stats.scoops++;
       g.events.push({ type: 'scoop', x: p.x - Math.sin(p.yaw), z: p.z - Math.cos(p.yaw) * 1.2, by: p.id });
       return true;
@@ -234,17 +236,19 @@ export function execute(g: Game, c: Command): boolean {
       return true;
     }
     case 'startTraining': {
-      if (!machine || !statOf(machine.kind) || p.lift || p[statOf(machine.kind)!].level >= TRAINING.maxLevel) return false;
-      if (Object.values(g.players).some((o) => o.lift?.machineId === machine.id)) return false;
+      if (!machine || (machine.kind !== 'bench' && !isMill(machine)) || p.lift || p.run) return false;
+      if (machine.kind === 'bench' ? p.training.level >= TRAINING.maxLevel : p.tempo.level >= TREADMILL.maxLevel) return false;
+      if (Object.values(g.players).some((o) => (o.lift ?? o.run)?.machineId === machine.id)) return false;
       p.blowing = null;
       if (p.ride !== null) dismount(g, p);
-      p.lift = newLift(machine.id);
+      if (machine.kind === 'bench') p.lift = newLift(machine.id); else p.run = newRun(machine.id);
       return true;
     }
     case 'lift': return lift(g, p, c.pos);
+    case 'stride': return stride(g, p, c.speed);
     case 'stopTraining': {
-      if (!p.lift) return false;
-      p.lift = null;
+      if (!p.lift && !p.run) return false;
+      p.lift = p.run = null;
       return true;
     }
     case 'use': return !!machine && isStationKind(machine.kind) && useStation(g, p, machine as Station);
@@ -267,7 +271,10 @@ export function execute(g: Game, c: Command): boolean {
     case 'remove': {
       if (!machine || machine.kind === 'belt' || isPermanent(machine)) return false;
       for (const o of Object.values(g.players)) if (o.ride === machine.id) dismount(g, o);
-      for (const o of Object.values(g.players)) if (o.lift?.machineId === machine.id) o.lift = null;
+      for (const o of Object.values(g.players)) {
+        if (o.lift?.machineId === machine.id) o.lift = null;
+        if (o.run?.machineId === machine.id) o.run = null;
+      }
       g.shekel += Math.floor(machine.paid * REFUND);
       g.machines = g.machines.filter((m) => m !== machine);
       g.events.push({ type: 'remove', x: machine.x, z: machine.z });

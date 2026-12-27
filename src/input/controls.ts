@@ -12,7 +12,7 @@ export class Controls {
 
   constructor(private readonly el: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if (!this.active && e.code !== 'KeyQ' && e.code !== 'Escape') return;
+      if (!this.active && !['KeyQ', 'KeyP', 'Escape'].includes(e.code)) return;
       if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.pressed.add(e.code);
       this.keys.add(e.code);

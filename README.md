@@ -15,6 +15,8 @@ npm run dev
 
 Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse gibt es Tasten für Geld (M), zehnfaches Tempo (T), „Schicht füllen“ (L) und Gold (G).
 
+Mit `?admin` am Ende der Adresse (oder dem Knopf „Admin-Welt“ im Hauptmenü auf localhost) startet eine Spielwiese mit unendlich Geld und Gold und allen Gebäuden. P öffnet das Admin-Panel. Sie hat einen eigenen Spielstand.
+
 | Taste | Wirkung |
 | --- | --- |
 | WASD, Shift, Leertaste | laufen, rennen, springen (reicht auf einen Block) |
@@ -24,7 +26,8 @@ Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse
 | E | Ziegel ins Lager legen, Karren oder Sänfte abstellen |
 | U | angesehene Maschine ausbauen |
 | R, Rechtsklick | beim Bauen: drehen, abbrechen |
-| Linksklick, Leertaste, Rechtsklick | Hantelbank: hinsetzen, Hantel drücken, aufstehen |
+| Linksklick, Leertaste, Rechtsklick | Hantelbank: hinlegen, Hantel drücken, aufstehen |
+| Linksklick, W oder S tippen, Leertaste oder Q | Laufband: aufsteigen, laufen, absteigen |
 | X | angesehene Maschine abreißen, halber Preis zurück |
 | B halten | ganzen Turm als Geisterbild zeigen |
 | Esc | Pause, Einstellungen, zurück ins Hauptmenü |
