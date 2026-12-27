@@ -179,7 +179,7 @@ describe('Automatisierung', () => {
     }
     expect(g.tower.count).toBe(23034);
     console.log(`Turm mit 20 Lehmlingen fertig nach ${(g.finishedAt! / 60).toFixed(0)} Minuten`);
-  });
+  }, 60_000); // simuliert mehrere Stunden, auf langsamen Rechnern dauert das
 });
 
 describe('Spielstand', () => {
