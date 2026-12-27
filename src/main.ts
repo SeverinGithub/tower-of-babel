@@ -17,7 +17,9 @@ import { newGame, type Game } from './sim/state';
 import { step, TICK } from './sim/step';
 import { Ui } from './ui/ui';
 
-const SAVE_KEY = 'babel-save', VOLUME_KEY = 'babel-volume';
+const SAVE_KEY = 'babel-save', VOLUME_KEY = 'babel-volume', LOOK_KEY = 'babel-look';
+/** Nach „Neues Spiel“ lädt die Seite neu und soll direkt losgehen. */
+const START_KEY = 'babel-start';
 const EYE = 1.55;
 const debug = new URLSearchParams(location.search).has('debug');
 
@@ -74,12 +76,13 @@ range.position.y = 0.05;
 world.scene.add(preview, range);
 const RANGE: Partial<Record<MachineKind, number>> = { fan: FAN.radius, crate: CRATE.radius, hopper: HOPPER.radius };
 
-type Mode = 'pause' | 'play' | 'shop' | 'finish';
-let mode: Mode = 'pause';
+type Mode = 'menu' | 'pause' | 'play' | 'shop' | 'finish';
+let mode: Mode = 'menu';
 let build: { kind: MachineKind; rot: number } | null = null;
 let speed = 1;
 let cooldown = 0;
 let finishTime = 0;
+let lookSpeed = Number(localStorage.getItem(LOOK_KEY) ?? 1);
 
 const controls = new Controls(canvas);
 const run = (c: Command) => execute(game, c);
@@ -88,7 +91,14 @@ const ui = new Ui({
   play() { sound.start(); setMode('play'); },
   closeShop: () => setMode('play'),
   volume(v) { sound.setVolume(v); localStorage.setItem(VOLUME_KEY, String(v)); },
-  restart() { resetting = true; localStorage.removeItem(SAVE_KEY); location.reload(); },
+  look(v) { lookSpeed = v; localStorage.setItem(LOOK_KEY, String(v)); },
+  mainMenu: () => setMode('menu'),
+  restart() {
+    resetting = true;
+    localStorage.removeItem(SAVE_KEY);
+    sessionStorage.setItem(START_KEY, '1');
+    location.reload();
+  },
   buy(kind: ItemKind) {
     if (kind === 'strength' || kind === 'speed' || kind === 'bowl') {
       run({ type: 'buyUpgrade', playerId: player.id, kind });
@@ -102,10 +112,14 @@ const ui = new Ui({
 function setMode(m: Mode) {
   mode = m;
   ui.close();
-  ui.setHud(m !== 'finish' && m !== 'pause');
+  ui.setHud(m === 'play' || m === 'shop');
   if (m === 'play') controls.enable(); else controls.disable();
   if (m !== 'play') player.blowing = null;
-  if (m === 'pause') { build = null; ui.showPause(game.time === 0, game.time > 0, sound.volume); save(); }
+  if (m === 'menu' || m === 'pause') {
+    build = null;
+    ui.showMenu(game, { main: m === 'menu', hasSave: game.time > 0, volume: sound.volume, look: lookSpeed });
+    save();
+  }
   if (m === 'shop') { build = null; ui.showShop(game); }
   if (m === 'finish') { finishTime = 0; ui.showFinish(game, () => setMode('play')); }
 }
@@ -201,11 +215,13 @@ function tick(dt: number) {
   clock += dt;
   if (mode === 'play') {
     const look = controls.look();
-    player.yaw -= look.x * 0.0022;
-    player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022));
+    player.yaw -= look.x * 0.0022 * lookSpeed;
+    player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022 * lookSpeed));
     if (controls.hit('KeyQ')) { if (build) build = null; else setMode('shop'); }
     if (debug) debugKeys();
   } else if (mode === 'shop' && (controls.hit('KeyQ') || controls.hit('Escape'))) setMode('play');
+  else if ((mode === 'menu' || mode === 'pause') && controls.hit('Escape')) ui.back();
+  const running = mode !== 'menu' && mode !== 'pause';
 
   const k = controls.keys;
   const axis = (a: string, b: string, c: string, d: string) =>
@@ -218,7 +234,7 @@ function tick(dt: number) {
 
   let aim: Aim | null = null;
   const beforeY = player.y;
-  if (mode !== 'pause') {
+  if (running) {
     for (acc += dt * speed; acc >= TICK; acc -= TICK) step(game);
     movePlayer(game, player, mode === 'play' ? input : { forward: 0, right: 0, run: false, jump: false }, dt);
   }
@@ -233,11 +249,16 @@ function tick(dt: number) {
     camera.position.set(Math.cos(a) * 235, 110 + Math.sin(finishTime * 0.2) * 15, Math.sin(a) * 235 + TOWER.z);
     camera.lookAt(0, 72, TOWER.z);
     camera.rotateY(-0.3); // Turm links, Statistik rechts
+  } else if (mode === 'menu') {
+    const a = Math.PI / 2 - 0.5 + clock * 0.03;
+    camera.position.set(Math.cos(a) * 185, 42, Math.sin(a) * 185 + TOWER.z);
+    camera.lookAt(0, 68, TOWER.z);
+    camera.rotateY(0.34 * Math.min(1, camera.aspect / 1.6)); // Menü links, Turm rechts
   } else {
     camera.position.set(player.x, player.y + EYE + eyeOffset, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
   }
-  hands.group.visible = mode !== 'finish' && !build;
+  hands.group.visible = mode !== 'finish' && mode !== 'menu' && !build;
   camera.getWorldDirection(dir);
 
   if (mode === 'play') {
@@ -259,7 +280,7 @@ function tick(dt: number) {
 
   controls.endFrame();
   world.update(clock);
-  tower.update(game, dt, clock, aim?.placeId ?? null, mode === 'play' && k.has('KeyB'));
+  tower.update(game, dt, clock, aim?.placeId ?? null, mode === 'menu' || (mode === 'play' && k.has('KeyB')));
   machines.update(game, dt, clock);
   effects.update(dt);
   hands.update(player, dt, moving, player.clay / Math.max(CLAY.perMold, clayLimit(game)), player.blowing !== null);
@@ -272,7 +293,7 @@ function tick(dt: number) {
     return tmp.z > 1 ? null : { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
   });
 
-  if (mode !== 'pause' && (saveTimer += dt) > 10) { saveTimer = 0; save(); }
+  if (running && (saveTimer += dt) > 10) { saveTimer = 0; save(); }
   if (debug) {
     frames.push(dt);
     if (frames.length > 60) frames.shift();
@@ -284,7 +305,12 @@ let eyeOffset = 0;
 
 addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-if (brokenSave) ui.toast(t.toast.saveBroken, true);
 if (debug) Object.assign(window, { babel: { game, player, controls, run, tick, fillLayer, setMode, renderer, reach: PLAYER.reach } });
-setMode('pause');
+if (sessionStorage.getItem(START_KEY)) {
+  sessionStorage.removeItem(START_KEY);
+  // Ton erlaubt der Browser erst nach dem ersten Klick
+  addEventListener('pointerdown', () => sound.start(), { once: true });
+  setMode('play');
+} else setMode('menu');
+if (brokenSave) ui.toast(t.toast.saveBroken, true);
 requestAnimationFrame(frame);

@@ -24,7 +24,7 @@ Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse
 | R, Rechtsklick | beim Bauen: drehen, abbrechen |
 | X | angesehene Maschine abreißen, halber Preis zurück |
 | B halten | ganzen Turm als Geisterbild zeigen |
-| Esc | Pause, Lautstärke, neu anfangen |
+| Esc | Pause, Einstellungen, zurück ins Hauptmenü |
 
 Der Spielstand liegt im Browser und wird automatisch gespeichert.
 

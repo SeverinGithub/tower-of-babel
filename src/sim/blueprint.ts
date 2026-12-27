@@ -14,7 +14,7 @@ export interface TowerParams {
   turns: number;
 }
 
-export const TOWER: TowerParams = { z: -92, baseRadius: 54, terraceWidth: 6, layersPerTurn: 9, turns: 7 };
+export const TOWER: TowerParams = { z: -72, baseRadius: 54, terraceWidth: 6, layersPerTurn: 9, turns: 7 };
 
 /** Block in Schicht `layer` auf Rasterplatz `slot`. */
 export interface Block {

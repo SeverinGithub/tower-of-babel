@@ -14,9 +14,10 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
 export const t = {
   title: 'How They Built the Tower of Babel',
   subtitle: 'Eine Lehmschale. Ein Fluss. 23.034 Blöcke.',
-  play: 'Losbauen', resume: 'Weiterbauen', paused: 'Pause',
-  volume: 'Lautstärke',
-  restart: 'Neu anfangen', restartSure: 'Wirklich? Der Turm ist dann weg.',
+  resume: 'Weiterbauen', paused: 'Pause', newGame: 'Neues Spiel', newGameSure: 'Wirklich? Der Turm ist dann weg.',
+  settings: 'Einstellungen', controls: 'Steuerung', mainMenu: 'Hauptmenü', back: 'Zurück',
+  volume: 'Lautstärke', look: 'Mausempfindlichkeit',
+  progress: (layer: number, of: number, blocks: string, time: string) => `Schicht ${layer} von ${of} · ${blocks} Blöcke · ${time}`,
   blocks: 'Ziegel gesetzt', layer: (n: number, of: number) => `Schicht ${n} von ${of}`,
   perMinute: 'pro Minute', carrying: 'Ziegel', clay: 'Lehm',
   shop: 'Baumenü', shopHint: 'Q schließt das Menü',
@@ -53,7 +54,7 @@ export const t = {
   },
   keys: [
     ['WASD', 'laufen'], ['Shift', 'rennen'], ['Leertaste', 'springen'], ['Linksklick', 'schöpfen, füllen, nehmen, setzen'],
-    ['Rechtsklick', 'trocken pusten'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'],
+    ['Rechtsklick', 'trocken pusten'], ['Q', 'Baumenü'], ['B', 'ganzen Turm zeigen'], ['X', 'Maschine abreißen'], ['Esc', 'Pause'],
   ],
 };
 
