@@ -1,6 +1,7 @@
 import { GOLEM } from '../data/balance';
-import { rampPoint } from './blueprint';
+import { BLOCK_HEIGHT, rampPoint, rampRadius, towerDistance, turnToAngle } from './blueprint';
 import { placeBlock } from './commands';
+import { stairGoal, stairStart } from './stairs';
 import type { Crate, Game, Golem } from './state';
 
 /** Bewegt den Lehmling auf den Punkt zu. True, sobald er dort ist. */
@@ -17,15 +18,18 @@ function walk(m: Golem, x: number, z: number, dt: number, speed = GOLEM.speed) {
 
 /** Wie walk, geht aber um den Turm herum statt durch ihn hindurch. */
 function walkAround(g: Game, m: Golem, x: number, z: number, dt: number) {
-  const clear = g.tower.blueprint.params.baseRadius + 0.8;
-  const r = Math.hypot(m.x, m.z);
+  const { params } = g.tower.blueprint;
+  const clear = params.baseRadius + 0.8;
+  // Relativ zur Turmmitte gerechnet
+  const mz = m.z - params.z, tz = z - params.z;
+  const r = Math.hypot(m.x, mz);
   const dx = x - m.x, dz = z - m.z;
-  const t = Math.max(0, Math.min(1, -(m.x * dx + m.z * dz) / (dx * dx + dz * dz || 1)));
-  if (Math.hypot(m.x + dx * t, m.z + dz * t) >= clear - 0.3) return walk(m, x, z, dt);
-  if (r < clear) { walk(m, (m.x / (r || 1)) * (clear + 0.1), (m.z / (r || 1)) * (clear + 0.1), dt); return false; }
-  const side = Math.sign(m.x * z - m.z * x) || 1;
-  const a = Math.atan2(m.z, m.x) + side * 0.15;
-  walk(m, Math.cos(a) * (clear + 0.1), Math.sin(a) * (clear + 0.1), dt);
+  const t = Math.max(0, Math.min(1, -(m.x * dx + mz * dz) / (dx * dx + dz * dz || 1)));
+  if (Math.hypot(m.x + dx * t, mz + dz * t) >= clear - 0.3) return walk(m, x, z, dt);
+  if (r < clear) { walk(m, (m.x / (r || 1)) * (clear + 0.1), (mz / (r || 1)) * (clear + 0.1) + params.z, dt); return false; }
+  const side = Math.sign(m.x * tz - mz * x) || 1;
+  const a = Math.atan2(mz, m.x) + side * 0.15;
+  walk(m, Math.cos(a) * (clear + 0.1), Math.sin(a) * (clear + 0.1) + params.z, dt);
   return false;
 }
 
@@ -43,7 +47,8 @@ function pickCrate(g: Game, m: Golem): Crate | null {
 export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number) {
   const { tower } = g;
   const { params } = tower.blueprint;
-  const rampGoal = tower.activeLayer / params.layersPerTurn;
+  const rampStart = stairStart(params);
+  const rampGoal = stairGoal(params, tower.activeLayer);
 
   switch (m.phase) {
     case 'fetch': {
@@ -59,17 +64,17 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
       m.bricks = Math.min(GOLEM.carry, crate.bricks);
       crate.bricks -= m.bricks;
       m.timer = 0;
-      m.ramp = 0;
+      m.ramp = rampStart;
       m.phase = 'approach';
       return;
     }
     case 'approach': {
-      if (rampGoal === 0) { m.phase = 'search'; return; }
-      const start = rampPoint(params, 0);
-      const outside = params.baseRadius + 1;
-      const atGate = Math.abs(m.x) < 0.6 && m.z > 0 && m.z <= outside + 0.1;
-      if (!atGate && Math.hypot(m.x, m.z) >= params.baseRadius) {
-        walkAround(g, m, 0, outside, dt);
+      if (tower.activeLayer === 0) { m.phase = 'search'; return; }
+      const start = rampPoint(params, rampStart);
+      const a = turnToAngle(rampStart), outside = params.baseRadius + 1;
+      const gate = { x: Math.cos(a) * outside, z: Math.sin(a) * outside + params.z };
+      if (Math.hypot(m.x - gate.x, m.z - gate.z) > 1.5 && towerDistance(params, m.x, m.z) >= params.baseRadius) {
+        walkAround(g, m, gate.x, gate.z, dt);
         return;
       }
       if (walk(m, start.x, start.z, dt)) m.phase = 'climb';
@@ -77,7 +82,7 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
     }
     case 'climb': {
       if (m.ramp >= rampGoal) { m.phase = 'search'; return; }
-      const r = Math.max(0.6, params.baseRadius - params.terraceWidth * (m.ramp + 0.5));
+      const r = Math.max(0.6, rampRadius(params, m.ramp));
       m.ramp = Math.min(rampGoal, m.ramp + (GOLEM.speed * dt) / (Math.PI * 2 * r));
       const p = rampPoint(params, m.ramp);
       m.rot = Math.atan2(p.x - m.x, p.z - m.z);
@@ -88,9 +93,9 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
     case 'search': {
       if (tower.finished || m.bricks === 0) { m.phase = 'return'; return; }
       // Die Schicht ist gewechselt: ein Stück weiter die Rampe hinauf
-      if (m.ramp < rampGoal && tower.surface(m.x, m.z) < tower.activeLayer * 0.6 - 1) {
+      if (m.ramp < rampGoal && tower.surface(m.x, m.z) < tower.activeLayer * BLOCK_HEIGHT - 1) {
         const p = rampPoint(params, m.ramp);
-        if (m.ramp === 0) { m.phase = 'approach'; return; }
+        if (m.ramp <= rampStart) { m.phase = 'approach'; return; }
         if (walk(m, p.x, p.z, dt)) m.phase = 'climb';
         return;
       }
@@ -126,16 +131,16 @@ export function updateGolem(g: Game, m: Golem, reserved: Set<number>, dt: number
     }
     case 'return': {
       // Abkürzung nach unten: von Terrasse zu Terrasse hüpfen
-      const r = Math.hypot(m.x, m.z);
+      const r = towerDistance(params, m.x, m.z);
       const edge = params.baseRadius + 1;
       if (r < edge) {
         // Richtung Fluss springen, dort steht die Fabrik
-        const a = Math.atan2(m.z + 0.5, m.x);
-        walk(m, Math.cos(a) * (edge + 0.1), Math.sin(a) * (edge + 0.1), dt, GOLEM.speed * 1.3);
+        const a = Math.atan2(m.z - params.z + 0.5, m.x);
+        walk(m, Math.cos(a) * (edge + 0.1), Math.sin(a) * (edge + 0.1) + params.z, dt, GOLEM.speed * 1.3);
         return;
       }
       m.phase = m.bricks > 0 ? 'approach' : 'fetch';
-      m.ramp = 0;
+      m.ramp = rampStart;
       return;
     }
   }

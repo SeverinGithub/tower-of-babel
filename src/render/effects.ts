@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TOWER } from '../sim/blueprint';
 
 const MAX = 240;
 
@@ -19,6 +20,7 @@ export class Effects {
   constructor() {
     this.mesh.frustumCulled = false;
     this.wave.visible = false;
+    this.wave.position.z = TOWER.z;
     for (let i = 0; i < MAX; i++) this.mesh.setColorAt(i, new THREE.Color(0xffffff));
     this.group.add(this.mesh, this.wave);
   }
@@ -58,7 +60,7 @@ export class Effects {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.waveT = Math.min(1, this.waveT + dt / 1.3);
     this.wave.visible = this.waveT < 1;
-    this.wave.scale.setScalar(1 + this.waveT * 26);
+    this.wave.scale.setScalar(1 + this.waveT * (TOWER.baseRadius + 16));
     this.wave.material.opacity = (1 - this.waveT) * 0.8;
   }
 }

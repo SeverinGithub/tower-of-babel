@@ -13,7 +13,7 @@ export const items: Record<ItemKind, { name: string; text: string }> = {
 
 export const t = {
   title: 'How They Built the Tower of Babel',
-  subtitle: 'Eine Lehmschale. Ein Fluss. 4.857 Ziegel.',
+  subtitle: 'Eine Lehmschale. Ein Fluss. 23.034 Blöcke.',
   play: 'Losbauen', resume: 'Weiterbauen', paused: 'Pause',
   volume: 'Lautstärke',
   restart: 'Neu anfangen', restartSure: 'Wirklich? Der Turm ist dann weg.',
@@ -30,7 +30,7 @@ export const t = {
     crate: (n: number, of: number) => `${n} von ${of} Ziegeln`, full: 'Du trägst schon alles, was geht',
     handsFull: 'Erst die Ziegel verbauen', bowlFull: 'Die Schale ist voll',
     fan: 'Trocknet alles im Umkreis', hopper: 'Füllt Formen im Umkreis',
-    remove: (n: number) => `X: abreißen (+${n})`, tooLow: 'Weiter oben geht es weiter: die Rampe hinauf',
+    remove: (n: number) => `X: abreißen (+${n})`, tooLow: 'Weiter oben geht es weiter: die Treppe hinauf',
     noSpot: 'Alle Plätze der Schicht sind belegt',
   },
   hints: {

@@ -2,7 +2,7 @@ import {
   blockValue, CLAY, FOOTPRINT, HOPPER, PLAYER, PRICES, REFUND, STAR, WORLD,
   type ItemKind, type MachineKind, type UpgradeKind,
 } from '../data/balance';
-import { BLOCK_HEIGHT } from './blueprint';
+import { BLOCK_HEIGHT, towerDistance } from './blueprint';
 import { newMachine, random, type Game, type Player } from './state';
 
 export type Command =
@@ -38,12 +38,10 @@ export const atClay = (z: number) => z >= WORLD.bankZ;
 
 export function canBuildAt(g: Game, kind: MachineKind, x: number, z: number) {
   const r = FOOTPRINT[kind];
-  const towerEdge = g.tower.blueprint.params.baseRadius + WORLD.towerMargin;
-  if (Math.hypot(x, z) < towerEdge + r) return false;
+  const { params } = g.tower.blueprint;
+  if (towerDistance(params, x, z) < params.baseRadius + WORLD.towerMargin + r) return false;
   if (z > WORLD.waterZ - 1 - r || z < WORLD.minZ || Math.abs(x) > WORLD.halfWidth) return false;
   if (kind === 'hopper' && z < HOPPER.minZ) return false;
-  // Aufgang zur Rampe frei halten
-  if (Math.abs(x) < 1.5 + r && z > 0 && z < towerEdge + 2) return false;
   return g.machines.every(
     (m) => m.kind === 'golem' || Math.hypot(m.x - x, m.z - z) >= FOOTPRINT[m.kind] + r,
   );

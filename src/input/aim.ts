@@ -1,5 +1,5 @@
 import { CLAY, CRATE, FOOTPRINT, PLAYER, REFUND, WORLD } from '../data/balance';
-import { BLOCK_HEIGHT } from '../sim/blueprint';
+import { BLOCK_HEIGHT, towerDistance } from '../sim/blueprint';
 import { carryLimit, clayLimit, type Command } from '../sim/commands';
 import type { Game, Machine, Player } from '../sim/state';
 import { t } from '../i18n/de';
@@ -78,7 +78,7 @@ export function computeAim(g: Game, p: Player, eye: Vec, dir: Vec): Aim {
     const dx = goal.x - p.x, dz = goal.z - p.z, d = Math.hypot(dx, dz);
     const k = d > PLAYER.reach - 0.6 ? (PLAYER.reach - 0.6) / d : 1;
     const x = p.x + dx * k, z = p.z + dz * k;
-    const nearTower = Math.hypot(x, z) < tower.blueprint.params.baseRadius + 1;
+    const nearTower = towerDistance(tower.blueprint.params, x, z) < tower.blueprint.params.baseRadius + 1;
     if (Math.abs(y - p.y) <= PLAYER.reachUp) {
       const b = tower.nearestFree(x, z, 3.5);
       if (b && Math.hypot(b.x - p.x, b.z - p.z) <= PLAYER.reach) {

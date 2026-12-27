@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_HEIGHT, generateBlueprint, rampPoint, TOWERS } from '../src/sim/blueprint';
+import { BLOCK_HEIGHT, generateBlueprint, rampPoint, TOWER } from '../src/sim/blueprint';
 import { execute, placeBlock, price } from '../src/sim/commands';
 import { deserialize, serialize } from '../src/sim/save';
 import { newGame, newMachine, type Game, type Mold } from '../src/sim/state';
 import { step, TICK } from '../src/sim/step';
 import { movePlayer } from '../src/sim/movement';
-import type { MachineKind } from '../src/data/balance';
+import { stairGoal, stairStart } from '../src/sim/stairs';
+import { PLAYER, type MachineKind } from '../src/data/balance';
 
 const run = (g: Game, seconds: number) => {
   for (let i = 0; i < seconds / TICK; i++) { step(g); g.events.length = 0; }
@@ -26,39 +27,58 @@ const fillLayers = (g: Game, n: number) => {
   g.events.length = 0;
 };
 
+/** Läuft mit dem Spieler die Treppe hinauf bis zur Umdrehung `goal`. */
+const climb = (g: Game, goal: number) => {
+  const p = g.players.p1, from = rampPoint(TOWER, stairStart(TOWER) - 0.01);
+  Object.assign(p, { ...from, y: 0, vy: 0, grounded: true });
+  let s = stairStart(TOWER);
+  for (let i = 0; i < 60 * 900 && s < goal; i++) {
+    const to = rampPoint(TOWER, s);
+    if (Math.hypot(to.x - p.x, to.z - p.z) < 0.5) s += 0.004;
+    p.yaw = Math.atan2(-(to.x - p.x), -(to.z - p.z));
+    movePlayer(g, p, { forward: 1, right: 0, run: false, jump: false }, 1 / 60);
+  }
+  return p;
+};
+
 describe('Blaupause', () => {
-  it('hat 4.857 Blöcke in 32 Schichten, der große Turm 44.521', () => {
-    const b = generateBlueprint(TOWERS.alpha);
-    expect([b.blocks.length, b.layers]).toEqual([4857, 32]);
-    expect(generateBlueprint(TOWERS.gross).blocks.length).toBe(44521);
+  it('hat 23.034 Quader in 63 Schichten', () => {
+    const b = generateBlueprint(TOWER);
+    expect([b.blocks.length, b.layers, b.layers * BLOCK_HEIGHT]).toEqual([23034, 63, 157.5]);
   });
 
-  it('hat eine Rampe ohne Stufe höher als ein Block', () => {
+  it('ruht überall auf der Schicht darunter', () => {
+    const { blocks } = generateBlueprint(TOWER);
+    const taken = new Set(blocks.map((b) => `${b.layer}/${b.slot}`));
+    expect(blocks.filter((b) => b.layer > 0 && !taken.has(`${b.layer - 1}/${b.slot}`))).toEqual([]);
+  });
+
+  it('hat eine Treppe, die nie höher als ein Tritt steigt', () => {
     const g = newGame();
-    fillLayers(g, 32);
+    fillLayers(g, 63);
     let prev = 0;
-    for (let s = 0; s < 3.6; s += 0.002) {
-      const p = rampPoint(TOWERS.alpha, s);
+    for (let s = stairStart(TOWER); s < stairGoal(TOWER, 63); s += 0.0005) {
+      const p = rampPoint(TOWER, s);
       const h = g.tower.surface(p.x, p.z);
-      expect(Math.abs(h - prev)).toBeLessThanOrEqual(BLOCK_HEIGHT + 1e-6);
+      expect(h - prev).toBeGreaterThanOrEqual(-1e-6);
+      expect(h - prev).toBeLessThanOrEqual(PLAYER.stepUp);
       prev = h;
     }
-    expect(prev).toBeGreaterThan(16);
+    expect(prev).toBeCloseTo(157.5);
   });
 
-  it('lässt sich vom Spieler bis fast zur Spitze begehen', () => {
-    const g = newGame();
-    fillLayers(g, 32);
-    const p = g.players.p1;
-    Object.assign(p, { x: 0, z: 15, y: 0 });
-    let s = 0;
-    for (let i = 0; i < 60 * 120 && s < 3.4; i++) {
-      const t = rampPoint(TOWERS.alpha, s);
-      if (Math.hypot(t.x - p.x, t.z - p.z) < 0.4) s += 0.01;
-      p.yaw = Math.atan2(-(t.x - p.x), -(t.z - p.z));
-      movePlayer(g, p, { forward: 1, right: 0, run: false, jump: false }, 1 / 60);
+  it('bringt den Spieler zu Fuß auf jede aktive Schicht', () => {
+    for (const layers of [1, 2, 5, 9, 10, 23, 40, 62]) {
+      const g = newGame();
+      fillLayers(g, layers);
+      const p = climb(g, stairGoal(TOWER, layers));
+      expect(p.y).toBeCloseTo(layers * BLOCK_HEIGHT);
+      // Vom Absatz nach innen auf die Baustelle, ohne herunterzufallen
+      p.yaw = Math.atan2(p.x, p.z - TOWER.z);
+      for (let i = 0; i < 60; i++) movePlayer(g, p, { forward: 1, right: 0, run: false, jump: false }, 1 / 60);
+      expect(p.y).toBeCloseTo(layers * BLOCK_HEIGHT);
+      expect(g.tower.nearestFree(p.x, p.z, PLAYER.reach)).not.toBeNull();
     }
-    expect(p.y).toBeGreaterThan(15);
   });
 });
 
@@ -76,12 +96,12 @@ describe('Handarbeit', () => {
     run(g, 20.1);
     expect(cmd({ type: 'takeBricks', machineId: mold.id })).toBe(true);
     expect(p.bricks).toBe(3);
-    const spot = g.tower.nearestFree(0, 14)!;
+    const spot = g.tower.nearestFree(0, -40)!;
     expect(cmd({ type: 'placeBlock', blockId: spot.id })).toBe(false); // zu weit weg
-    Object.assign(p, { x: 0, z: 15 });
+    Object.assign(p, { x: spot.x, z: spot.z + 4 });
     expect(cmd({ type: 'placeBlock', blockId: spot.id })).toBe(true);
     expect(cmd({ type: 'placeBlock', blockId: spot.id })).toBe(false); // schon besetzt
-    expect([g.shekel, p.bricks, g.tower.count]).toEqual([2, 2, 1]);
+    expect([g.shekel, p.bricks, g.tower.count]).toEqual([4, 2, 1]);
   });
 
   it('trocknet beim Anpusten dreimal so schnell', () => {
@@ -96,9 +116,21 @@ describe('Handarbeit', () => {
   it('schiebt den Spieler nach oben, wenn unter ihm gebaut wird', () => {
     const g = newGame();
     const p = g.players.p1;
-    Object.assign(p, { x: 5, z: 5, y: 0 });
+    Object.assign(p, { x: 5, z: TOWER.z + 5, y: 0 });
     fillLayers(g, 3);
     movePlayer(g, p, { forward: 0, right: 0, run: false, jump: false }, 1 / 60);
+    expect(p.y).toBeCloseTo(3 * BLOCK_HEIGHT);
+  });
+
+  it('kommt mit einem Sprung aus einer Baulücke heraus', () => {
+    const g = newGame();
+    const p = g.players.p1;
+    fillLayers(g, 2);
+    const { blocks, layerStart } = g.tower.blueprint;
+    const layer = blocks.slice(layerStart[2], layerStart[3]);
+    for (const b of layer) if (b.x !== 0 || b.z !== TOWER.z) placeBlock(g, b.id, 'test');
+    Object.assign(p, { x: 0, z: TOWER.z, y: 2 * BLOCK_HEIGHT, yaw: 0 });
+    for (let i = 0; i < 90; i++) movePlayer(g, p, { forward: 1, right: 0, run: false, jump: i === 5 }, 1 / 60);
     expect(p.y).toBeCloseTo(3 * BLOCK_HEIGHT);
   });
 });
@@ -110,7 +142,7 @@ describe('Kaufen', () => {
     g.players.p1.z = 27;
     const build = (x: number, z: number) =>
       execute(g, { type: 'build', playerId: 'p1', kind: 'mold', x, z, rot: 0 });
-    expect(build(0, 0)).toBe(false); // auf dem Turm
+    expect(build(0, TOWER.z)).toBe(false); // auf dem Turm
     expect(build(0, 40)).toBe(false); // im Wasser
     expect(build(0, 24.5)).toBe(false); // besetzt
     expect(build(4.8, 24.5)).toBe(true);
@@ -145,9 +177,9 @@ describe('Automatisierung', () => {
       run(g, 60);
       if (min % 5 === 4) { expect(g.tower.count).toBeGreaterThan(last); last = g.tower.count; }
     }
-    expect(g.tower.count).toBe(4857);
+    expect(g.tower.count).toBe(23034);
     console.log(`Turm mit 20 Lehmlingen fertig nach ${(g.finishedAt! / 60).toFixed(0)} Minuten`);
-  });
+  }, 60_000); // simuliert mehrere Stunden, auf langsamen Rechnern dauert das
 });
 
 describe('Spielstand', () => {
@@ -158,5 +190,19 @@ describe('Spielstand', () => {
     expect(serialize(b)).toBe(serialize(a));
     run(a, 60); run(b, 60);
     expect(serialize(b)).toBe(serialize(a));
+  });
+
+  it('übernimmt Stände aus der Alpha mit gleich vielen Blöcken', () => {
+    const old = JSON.parse(serialize(factory(2)));
+    Object.assign(old, { version: 1, shekel: 500, layers: 2, active: [0, 1, 2], finishedAt: 99 });
+    Object.assign(old.players.p1, { y: 12, z: 3, bricks: 2 });
+    old.machines.push({ id: 99, kind: 'fan', x: 0, z: -40, rot: 0, paid: 60 });
+    const g = deserialize(JSON.stringify(old));
+    expect(g.tower.count).toBe(438 + 410 + 3);
+    expect([g.shekel, g.finishedAt, g.players.p1.y, g.players.p1.bricks]).toEqual([560, null, 0, 2]);
+    expect(g.machines.some((m) => m.id === 99)).toBe(false);
+    run(g, 240);
+    expect(g.tower.count).toBeGreaterThan(851);
+    expect(serialize(deserialize(serialize(g)))).toBe(serialize(g));
   });
 });

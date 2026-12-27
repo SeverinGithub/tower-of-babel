@@ -1,19 +1,19 @@
 import * as THREE from 'three';
-import { BLOCK_HEIGHT, ringSize, type Block, type Blueprint } from '../sim/blueprint';
+import { BLOCK_HEIGHT, BLOCK_SIZE, rampRadius, turnToAngle, type Block, type Blueprint } from '../sim/blueprint';
+import { STAIR_IN, STAIR_OUT, stairEnd, TREADS, treadHeight, treadStart } from '../sim/stairs';
 import type { Game } from '../sim/state';
 
-const GAP = 0.02, BEVEL = 0.05, POP_TIME = 0.24;
+const GAP = 0.03, BEVEL = 0.1, POP_TIME = 0.24;
+/** So tief reicht ein Tritt nach unten, damit er immer auf Blöcken oder Boden aufsitzt. */
+const TREAD_DEPTH = 1.35 * BLOCK_HEIGHT;
 
-/** Keilstein für einen Ring, Mittelpunkt im Ursprung, Außenseite nach +x. */
-function wedge(ring: number, bevel = BEVEL) {
-  if (ring === 0) return new THREE.CylinderGeometry(1 - GAP - bevel, 1 - GAP, BLOCK_HEIGHT, 14);
-  const half = Math.PI / ringSize(ring), mid = ring + 0.5, top = BLOCK_HEIGHT / 2;
-  const corner = (r: number, side: number, inset: number, y: number) => {
-    const rr = r === 0 ? ring + GAP + inset : ring + 1 - GAP - inset;
-    return [rr * Math.cos(half) - mid, y, side * (rr * Math.sin(half) - GAP - inset)];
+/** Gerader Quader mit gefaster Oberkante, Mittelpunkt im Ursprung. */
+function cuboid(bevel = BEVEL) {
+  const top = BLOCK_HEIGHT / 2;
+  const loop = (inset: number, y: number) => {
+    const h = BLOCK_SIZE / 2 - GAP - inset;
+    return [[-h, y, -h], [h, y, -h], [h, y, h], [-h, y, h]];
   };
-  const loop = (inset: number, y: number) =>
-    [corner(0, -1, inset, y), corner(1, -1, inset, y), corner(1, 1, inset, y), corner(0, 1, inset, y)];
   const a = loop(0, -top), b = loop(0, top - bevel), c = loop(bevel, top);
   const v: number[] = [];
   const quad = (p: number[], q: number[], r: number[], s: number[]) => v.push(...p, ...q, ...r, ...p, ...r, ...s);
@@ -31,8 +31,8 @@ function wedge(ring: number, bevel = BEVEL) {
 }
 
 /** Für die Blaupause: blaue Flächen mit hellen Kanten, wie eine Zeichnung. */
-function outlined(ring: number) {
-  const g = wedge(ring, 0.09), n = g.attributes.position.count;
+function outlined() {
+  const g = cuboid(0.2), n = g.attributes.position.count;
   const normal = g.attributes.normal, colors = new Float32Array(n * 3);
   const face = new THREE.Color(0x1f86d8), edge = new THREE.Color(0xffffff);
   for (let i = 0; i < n; i++) {
@@ -47,10 +47,10 @@ const easeOutBack = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 
 export class TowerView {
   readonly group = new THREE.Group();
-  private readonly solid: THREE.InstancedMesh[] = [];
-  private readonly ghost: THREE.InstancedMesh[] = [];
-  private readonly full: THREE.InstancedMesh[] = [];
-  private readonly geometries: THREE.BufferGeometry[] = [];
+  private readonly solid: THREE.InstancedMesh;
+  private readonly ghost: THREE.InstancedMesh;
+  private readonly full: THREE.InstancedMesh;
+  private readonly stairs: THREE.InstancedMesh;
   private readonly ghostMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false });
   private readonly fullMaterial = new THREE.MeshLambertMaterial({ color: 0x9adcff, transparent: true, opacity: 0.28 });
   private readonly ghostIndex = new Map<number, number>();
@@ -64,38 +64,30 @@ export class TowerView {
 
   constructor(game: Game) {
     this.bp = game.tower.blueprint;
-    const perRing: number[] = [];
-    for (const b of this.bp.blocks) perRing[b.ring] = (perRing[b.ring] ?? 0) + 1;
-    const solidMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    perRing.forEach((n, ring) => {
-      const geo = wedge(ring);
-      this.geometries.push(geo);
-      const make = (count: number, mat: THREE.Material, shape: THREE.BufferGeometry = geo) => {
-        const m = new THREE.InstancedMesh(shape, mat, count);
-        m.count = 0;
-        m.frustumCulled = false;
-        this.group.add(m);
-        return m;
-      };
-      const s = make(n, solidMaterial);
-      s.castShadow = s.receiveShadow = true;
-      this.solid.push(s);
-      this.ghost.push(make(ringSize(ring), this.ghostMaterial, outlined(ring)));
-      const f = make(n, this.fullMaterial);
-      f.visible = false;
-      this.full.push(f);
-    });
-    for (const b of this.bp.blocks) {
-      const f = this.full[b.ring];
-      f.setMatrixAt(f.count++, this.matrix(b));
+    const { blocks, grid } = this.bp, geometry = cuboid();
+    const make = (count: number, mat: THREE.Material, shape: THREE.BufferGeometry = geometry) => {
+      const m = new THREE.InstancedMesh(shape, mat, count);
+      m.count = 0;
+      m.frustumCulled = false;
+      this.group.add(m);
+      return m;
+    };
+    this.solid = make(blocks.length, new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    this.ghost = make(grid * grid, this.ghostMaterial, outlined());
+    this.full = make(blocks.length, this.fullMaterial);
+    this.full.visible = false;
+    this.stairs = make(1600, new THREE.MeshLambertMaterial({ color: 0xc9975c }), new THREE.BoxGeometry(1, 1, 1));
+    for (const m of [this.solid, this.stairs]) m.castShadow = m.receiveShadow = true;
+    for (const b of blocks) {
+      this.full.setMatrixAt(this.full.count++, this.matrix(b));
       if (game.tower.placed[b.id]) this.append(b, false);
     }
 
-    this.cursor = new THREE.Mesh(this.geometries[1], new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+    this.cursor = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
     const gold = { color: 0xffc533, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
-    this.starCell = new THREE.Mesh(this.geometries[1], new THREE.MeshBasicMaterial({ ...gold, opacity: 0.8 }));
+    this.starCell = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ ...gold, opacity: 0.8 }));
     this.starBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.42, 30, 10, 1, true).translate(0, 15, 0),
+      new THREE.CylinderGeometry(0.8, 1.2, 90, 10, 1, true).translate(0, 45, 0),
       new THREE.MeshBasicMaterial({ ...gold, opacity: 0.35, side: THREE.DoubleSide }),
     );
     this.group.add(this.cursor, this.starCell, this.starBeam);
@@ -104,14 +96,14 @@ export class TowerView {
   private matrix(b: Block, scale = 1, lift = 0) {
     const { o } = this;
     o.position.set(b.x, (b.layer + 0.5) * BLOCK_HEIGHT + lift, b.z);
-    o.rotation.y = -b.angle;
+    o.rotation.y = 0;
     o.scale.setScalar(scale);
     o.updateMatrix();
     return o.matrix;
   }
 
   private append(b: Block, animate: boolean, star = false) {
-    const m = this.solid[b.ring];
+    const m = this.solid;
     const index = m.count++;
     // Leicht verschiedene Farbtöne, nach oben hin etwas heller
     const h = Math.abs(Math.sin(b.id * 127.1) * 43758.5) % 1;
@@ -135,42 +127,68 @@ export class TowerView {
     this.append(this.bp.blocks[id], true, star);
     const gi = this.ghostIndex.get(id);
     if (gi !== undefined) {
-      const m = this.ghost[this.bp.blocks[id].ring];
-      m.setMatrixAt(gi, this.matrix(this.bp.blocks[id], 0));
-      this.upload(m, gi);
+      this.ghost.setMatrixAt(gi, this.matrix(this.bp.blocks[id], 0));
+      this.upload(this.ghost, gi);
     }
   }
 
   private rebuildGhost(game: Game) {
     this.ghostIndex.clear();
-    for (const m of this.ghost) m.count = 0;
+    const m = this.ghost;
+    m.count = 0;
     const { layerStart, blocks } = this.bp;
     const layer = game.tower.activeLayer;
     if (layer < this.bp.layers) {
       for (let id = layerStart[layer]; id < layerStart[layer + 1]; id++) {
-        const b = blocks[id], m = this.ghost[b.ring];
+        const b = blocks[id];
         this.ghostIndex.set(id, m.count);
         m.setMatrixAt(m.count++, this.matrix(b, game.tower.placed[id] ? 0 : 1));
       }
     }
-    for (const m of this.ghost) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.needsUpdate = true; }
+    m.instanceMatrix.clearUpdateRanges();
+    m.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Die Treppe reicht immer bis zur aktiven Schicht. */
+  private rebuildStairs(layers: number) {
+    const { o, stairs } = this, { params } = this.bp;
+    stairs.count = 0;
+    const width = STAIR_IN + STAIR_OUT;
+    for (let i = 0; i < layers * TREADS; i++) {
+      const from = treadStart(params, i);
+      const to = i === layers * TREADS - 1 ? stairEnd(params, layers) : treadStart(params, i + 1);
+      const length = (to - from) * Math.PI * 2 * (rampRadius(params, from) + STAIR_OUT);
+      const pieces = Math.max(1, Math.ceil(length / 2.2));
+      for (let k = 0; k < pieces; k++) {
+        const s = from + ((k + 0.5) / pieces) * (to - from), a = turnToAngle(s);
+        const r = rampRadius(params, s) + (STAIR_OUT - STAIR_IN) / 2;
+        // Knapp unter der Lauffläche, damit nichts mit Blockoberseiten flimmert
+        o.position.set(Math.cos(a) * r, treadHeight(i) - 0.02 - TREAD_DEPTH / 2, Math.sin(a) * r + params.z);
+        o.rotation.y = -a;
+        o.scale.set(width, TREAD_DEPTH, length / pieces + 0.04);
+        o.updateMatrix();
+        stairs.setMatrixAt(stairs.count++, o.matrix);
+      }
+    }
+    stairs.instanceMatrix.needsUpdate = true;
   }
 
   update(game: Game, dt: number, time: number, cursorId: number | null, showFull: boolean) {
     if (this.shownLayer !== game.tower.activeLayer) {
       this.shownLayer = game.tower.activeLayer;
       this.rebuildGhost(game);
+      this.rebuildStairs(game.tower.activeLayer);
     }
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const p = this.pops[i];
       p.t = Math.min(1, p.t + dt / POP_TIME);
-      const m = this.solid[p.block.ring];
+      const m = this.solid;
       m.setMatrixAt(p.index, this.matrix(p.block, 0.5 + 0.5 * easeOutBack(p.t), (1 - p.t) ** 2 * 0.7));
       this.upload(m, p.index);
       if (p.t === 1) this.pops.splice(i, 1);
     }
     this.ghostMaterial.opacity = 0.42 + Math.sin(time * 2.4) * 0.08;
-    for (const m of this.full) m.visible = showFull;
+    this.full.visible = showFull;
     this.highlight(this.cursor, cursorId, 1.01);
     const star = game.star?.blockId ?? null;
     this.highlight(this.starCell, star, 1.02 + Math.sin(time * 6) * 0.03);
@@ -186,15 +204,13 @@ export class TowerView {
     mesh.visible = id !== null;
     if (id === null) return;
     const b = this.bp.blocks[id];
-    mesh.geometry = this.geometries[b.ring];
     mesh.position.set(b.x, (b.layer + 0.5) * BLOCK_HEIGHT, b.z);
-    mesh.rotation.y = -b.angle;
     mesh.scale.setScalar(scale);
   }
 
   /** Nach dem Zeichnen: hochgeladene Bereiche vergessen. */
   afterRender() {
-    for (const m of [...this.solid, ...this.ghost]) {
+    for (const m of [this.solid, this.ghost]) {
       m.instanceMatrix.clearUpdateRanges();
       m.instanceColor?.clearUpdateRanges();
     }

@@ -2,7 +2,7 @@
 
 Ein 3D-Incremental-Game im Browser: Du schöpfst Lehm am Euphrat, trocknest Ziegel und füllst damit Block für Block die Blaupause des Turms von Babel. Jeder Block bringt Geld, und nach und nach übernehmen Maschinen und Lehmlinge die Arbeit.
 
-**Stand:** Die erste rohe Alpha ist spielbar, vom ersten Klumpen Lehm bis zur Turmspitze (4.857 Blöcke). Als Nächstes: gemeinsam spielen und die Startwerte anpassen ([Issue 2](../../issues/2)).
+**Stand:** Die erste rohe Alpha ist spielbar, vom ersten Klumpen Lehm bis zur Turmspitze (23.034 Blöcke, 157,5 m). Als Nächstes: gemeinsam spielen und die Startwerte anpassen ([Issue 2](../../issues/2)).
 
 ## Spiel starten
 
@@ -17,7 +17,7 @@ Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse
 
 | Taste | Wirkung |
 | --- | --- |
-| WASD, Shift, Leertaste | laufen, rennen, springen |
+| WASD, Shift, Leertaste | laufen, rennen, springen (reicht auf einen Block) |
 | Linksklick (auch halten) | Lehm schöpfen, Form füllen, Ziegel nehmen und setzen |
 | Rechtsklick halten | Form trocken pusten |
 | Q | Baumenü |
@@ -50,3 +50,4 @@ Claude trägt dich beim Issue ein, arbeitet auf einem eigenen Branch und öffnet
 | [prompts/](prompts) | Fertige Prompts zum Starten |
 | [src/data/balance.ts](src/data/balance.ts) | Alle Preise, Zeiten und Werte |
 | [src/sim/blueprint.ts](src/sim/blueprint.ts) | Durchgerechnete Turmform |
+| [src/sim/stairs.ts](src/sim/stairs.ts) | Wendeltreppe, die mit dem Turm mitwächst |

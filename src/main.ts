@@ -9,7 +9,7 @@ import { MachinesView } from './render/machines-view';
 import { Sound } from './render/sound';
 import { TowerView } from './render/tower-view';
 import { World } from './render/world';
-import { BLOCK_HEIGHT } from './sim/blueprint';
+import { BLOCK_HEIGHT, TOWER } from './sim/blueprint';
 import { canBuildAt, clayLimit, execute, placeBlock, price, type Command } from './sim/commands';
 import { movePlayer } from './sim/movement';
 import { deserialize, serialize } from './sim/save';
@@ -45,7 +45,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 900);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 1800);
 camera.rotation.order = 'YXZ';
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -230,8 +230,8 @@ function tick(dt: number) {
   if (mode === 'finish') {
     finishTime += dt;
     const a = Math.PI / 2 + finishTime * 0.3;
-    camera.position.set(Math.cos(a) * 34, 15 + Math.sin(finishTime * 0.2) * 5, Math.sin(a) * 34);
-    camera.lookAt(0, 8, 0);
+    camera.position.set(Math.cos(a) * 235, 110 + Math.sin(finishTime * 0.2) * 15, Math.sin(a) * 235 + TOWER.z);
+    camera.lookAt(0, 72, TOWER.z);
     camera.rotateY(-0.3); // Turm links, Statistik rechts
   } else {
     camera.position.set(player.x, player.y + EYE + eyeOffset, player.z);

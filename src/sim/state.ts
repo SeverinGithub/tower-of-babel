@@ -1,4 +1,4 @@
-import { generateBlueprint, TOWERS } from './blueprint';
+import { generateBlueprint, TOWER } from './blueprint';
 import { Tower } from './tower';
 import type { MachineKind, UpgradeKind } from '../data/balance';
 
@@ -83,7 +83,7 @@ export function newMachine(id: number, kind: MachineKind, x: number, z: number, 
 export function emptyGame(seed: number): Game {
   return {
     seed, time: 0, shekel: 0,
-    tower: new Tower(generateBlueprint(TOWERS.alpha)),
+    tower: new Tower(generateBlueprint(TOWER)),
     players: {}, upgrades: { strength: 0, speed: 0, bowl: 0 },
     machines: [], nextId: 1, star: null,
     stats: {
