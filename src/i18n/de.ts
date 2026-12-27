@@ -126,6 +126,17 @@ export const st = {
   pace: { title: 'Lauftraining', level: (level: number, xp: number, of: number) => `Tempo ${level} · ${xp} / ${of} XP`, up: 'Schneller!', upText: (level: number) => `Stufe ${level} · du läufst jetzt ${level * 3} % schneller`, info: (level: number, of: number) => `Tempo ${level} von ${of}`, max: 'Schneller geht es nicht' },
 };
 
+/** Texte der Admin-Welt. */
+export const ad = {
+  title: 'Admin-Panel', close: 'P schließt das Panel', key: 'Admin', play: 'Weiterspielen', open: 'Admin-Welt', leave: 'Zum normalen Spiel',
+  endless: 'Ohne Grenzen', money: 'Unendlich Geld', gold: 'Unendlich Gold', unlock: 'Alles freigeschaltet',
+  speed: 'Tempo der Fabrik',
+  tower: 'Turm', layer: '1 Schicht füllen', layers: '5 Schichten füllen', up: 'Nach oben', down: 'Zum Fluss',
+  hands: 'Hände füllen', bricks: ['Einfach', 'Poliert', 'Glasiert', 'Golden'], carved: 'Golden, beschriftet',
+  factory: 'Fabrik', buildAll: 'Alle Gebäude aufstellen', golems: '10 Lehmlinge', supply: 'Alle Maschinen füllen', upgrades: 'Alle Upgrades',
+  built: (n: number) => (n ? `${n} Gebäude aufgestellt` : 'Es steht schon alles'),
+};
+
 export const t = {
   title: 'How They Built the Tower of Babel',
   subtitle: 'Eine Lehmschale. Ein Fluss. 23.034 Blöcke.',

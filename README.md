@@ -15,6 +15,8 @@ npm run dev
 
 Dann die angezeigte Adresse im Browser öffnen. Mit `?debug` am Ende der Adresse gibt es Tasten für Geld (M), zehnfaches Tempo (T), „Schicht füllen“ (L) und Gold (G).
 
+Mit `?admin` am Ende der Adresse (oder dem Knopf „Admin-Welt“ im Hauptmenü auf localhost) startet eine Spielwiese mit unendlich Geld und Gold und allen Gebäuden. P öffnet das Admin-Panel. Sie hat einen eigenen Spielstand.
+
 | Taste | Wirkung |
 | --- | --- |
 | WASD, Shift, Leertaste | laufen, rennen, springen (reicht auf einen Block) |

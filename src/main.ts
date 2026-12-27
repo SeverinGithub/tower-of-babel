@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CLAY, CRATE, FAN, HOPPER, PLAYER, UPGRADES, type ItemKind, type MachineKind, type UpgradeKind } from './data/balance';
 import { STATIONS, isStationKind } from './data/buildings';
-import { items, st, t } from './i18n/de';
+import { addGolems, applyAdmin, buildAll, fillHands, fillLayers, maxUpgrades, supplyAll, teleport, type AdminOptions } from './admin';
+import { ad, items, st, t } from './i18n/de';
 import { computeAim, onPlane, type Aim } from './input/aim';
 import { BeltTool } from './input/belt-tool';
 import { Controls } from './input/controls';
@@ -30,14 +31,18 @@ import { updateLift } from './sim/training';
 import { TrainingPanel } from './ui/training';
 import { Ui, type CoopInfo } from './ui/ui';
 
-const SAVE_KEY = 'babel-save', VOLUME_KEY = 'babel-volume', LOOK_KEY = 'babel-look';
+const query = new URLSearchParams(location.search);
+/** Die Admin-Welt hat ihren eigenen Spielstand, damit der echte Turm unberührt bleibt. */
+const adminWorld = query.has('admin');
+const ADMIN_KEY = 'babel-admin';
+const SAVE_KEY = adminWorld ? 'babel-admin-save' : 'babel-save', VOLUME_KEY = 'babel-volume', LOOK_KEY = 'babel-look';
 /** Nach „Neues Spiel“ lädt die Seite neu und soll direkt losgehen. */
 const START_KEY = 'babel-start';
 const NAME_KEY = 'babel-name';
 /** Code des Spiels, dem dieser Tab beigetreten ist. Überlebt ein Neuladen, aber nicht den Tab. */
 const JOIN_KEY = 'babel-join', LEFT_KEY = 'babel-left';
 const EYE = 1.55;
-const debug = new URLSearchParams(location.search).has('debug');
+const debug = query.has('debug');
 
 let brokenSave = false;
 function load(): Game | null {
@@ -116,6 +121,10 @@ const player = guest?.player ?? game.players.p1;
 if (!guest) for (const id of Object.keys(game.players)) if (id !== player.id) delete game.players[id];
 player.blowing = null;
 player.lift = null;
+// Als Gast gilt der Stand des Hosts, da gibt es nichts zu verwalten
+const admin: AdminOptions | null = adminWorld && !guest
+  ? { money: true, gold: true, unlock: true, ...JSON.parse(localStorage.getItem(ADMIN_KEY) ?? '{}') } : null;
+if (admin) { applyAdmin(game, admin); ui.enableAdmin(); }
 let resetting = false;
 const save = () => { if (!resetting && !guest) localStorage.setItem(SAVE_KEY, serialize(game)); };
 
@@ -179,7 +188,7 @@ const RANGE: Partial<Record<MachineKind, number>> = { fan: FAN.radius, crate: CR
 const rangeOf = (kind: MachineKind) => (isStationKind(kind) ? STATIONS[kind].range : RANGE[kind]);
 ui.icons = () => thumbnails((kind) => machines.geometry(kind));
 
-type Mode = 'menu' | 'pause' | 'play' | 'shop' | 'finish';
+type Mode = 'menu' | 'pause' | 'play' | 'shop' | 'admin' | 'finish';
 let mode: Mode = 'menu';
 let build: { kind: MachineKind; rot: number } | null = null;
 let speed = 1;
@@ -197,18 +206,45 @@ const run = (c: Command) => guest ? guest.run(c) : execute(game, c);
 
 const training = new TrainingPanel();
 
+/** Wechsel zwischen normalem Spiel und Admin-Welt. Der Knopf erscheint nur beim Entwickeln und in der Admin-Welt selbst. */
+const worldSwitch = guest || !(adminWorld || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) ? undefined : {
+  text: adminWorld ? ad.leave : ad.open,
+  go() {
+    const q = new URLSearchParams(location.search);
+    if (adminWorld) q.delete('admin'); else q.set('admin', '');
+    location.search = q.toString();
+  },
+};
+
+function showAdmin() {
+  if (!admin) return;
+  ui.showAdmin(admin, speed, {
+    change() { if (!admin.money && game.shekel > 1e8) game.shekel = 0; localStorage.setItem(ADMIN_KEY, JSON.stringify(admin)); },
+    speed(v) { speed = v; },
+    layers: (n) => fillLayers(game, n),
+    hands: (kind) => fillHands(game, player, kind),
+    upgrades: () => maxUpgrades(game),
+    supply: () => supplyAll(game),
+    buildAll: () => ui.toast(ad.built(buildAll(game))),
+    golems: () => addGolems(game, 10),
+    teleport(up) { teleport(game, player, up); setMode('play'); },
+    close: () => setMode('play'),
+  });
+}
+
 function setMode(m: Mode) {
   mode = m;
   ui.close();
-  ui.setHud(m === 'play' || m === 'shop');
+  ui.setHud(m === 'play' || m === 'shop' || m === 'admin');
   if (m === 'play') controls.enable(); else controls.disable();
   if (m !== 'play' && player.lift) run({ type: 'stopTraining', playerId: player.id });
   if (m !== 'play' && player.blowing !== null) run({ type: 'blow', playerId: player.id, machineId: null });
   if (m === 'menu' || m === 'pause') {
     build = null;
-    ui.showMenu(game, { main: m === 'menu', hasSave: game.time > 0, volume: sound.volume, look: lookSpeed, coop: coopInfo });
+    ui.showMenu(game, { main: m === 'menu', hasSave: game.time > 0, volume: sound.volume, look: lookSpeed, coop: coopInfo, world: worldSwitch });
     save();
   }
+  if (m === 'admin') { build = null; showAdmin(); }
   if (m === 'shop') { build = null; ui.showShop(game); }
   if (m === 'finish') { finishTime = 0; ui.showFinish(game, () => setMode('play')); }
 }
@@ -376,6 +412,7 @@ backgroundTicker(50, () => {
 function tick(dt: number) {
   const start = performance.now();
   clock += dt;
+  if (admin) { applyAdmin(game, admin); ui.endless = admin.money; }
   if (mode === 'play') {
     const look = controls.look();
     if (player.lift) look.x = look.y = 0;
@@ -383,7 +420,9 @@ function tick(dt: number) {
     player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - look.y * 0.0022 * lookSpeed));
     if (controls.hit('KeyQ')) { if (build) build = null; else setMode('shop'); }
     if (debug && !guest) debugKeys();
+    if (admin && controls.hit('KeyP')) setMode('admin');
   } else if (mode === 'shop' && ((controls.hit('KeyQ') && !ui.typing) || controls.hit('Escape'))) setMode('play');
+  else if (mode === 'admin' && (controls.hit('KeyP') || controls.hit('Escape'))) setMode('play');
   else if ((mode === 'menu' || mode === 'pause') && controls.hit('Escape')) ui.back();
   // Gemeinsam läuft die Zeit auch weiter, wenn einer das Menü offen hat
   const shared = guest !== null || (hostSession?.guestCount ?? 0) > 0;
@@ -472,6 +511,7 @@ function tick(dt: number) {
   if (!document.hidden) renderer.render(world.scene, camera);
   if (!document.hidden) tower.afterRender();
 
+  if (admin) applyAdmin(game, admin);
   ui.update(game, player, aim, build?.kind ?? null, laying ? beltTool : null);
   training.update(game, player);
   ui.updatePops(dt, (x, y, z) => {

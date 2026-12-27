@@ -42,7 +42,7 @@ export function carryLimit(g: Game, p: Player) {
 }
 /** Ab so vielen Blöcken am Turm gibt es das Gebäude zu kaufen. */
 export const unlockAt = (kind: ItemKind) => (isStationKind(kind) ? STATIONS[kind].unlock : 0);
-export const unlocked = (g: Game, kind: ItemKind) => g.tower.count >= unlockAt(kind);
+export const unlocked = (g: Game, kind: ItemKind) => !!g.unlockAll || g.tower.count >= unlockAt(kind);
 export const clayLimit = (g: Game) => (g.upgrades.bowl ? CLAY.bigCapacity : CLAY.bowlCapacity);
 
 export function owned(g: Game, kind: ItemKind) {

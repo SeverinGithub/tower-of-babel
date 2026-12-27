@@ -1,0 +1,8 @@
+.admin { width: min(620px, 100%); }
+.admin header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.admin .row { display: flex; flex-wrap: wrap; gap: 12px 10px; }
+.admin .big { margin-top: 26px; }
+.admin [aria-pressed=true] { --stone-hi: var(--gold-hi); --stone: #eac26b; --stone-lo: var(--gold); --edge: #a1742a; }
+.admin [aria-pressed]::before { content: '○ '; }
+.admin [aria-pressed=true]::before { content: '● '; }
+.adminkey { position: absolute; bottom: 76px; left: 18px; font-weight: 700; }

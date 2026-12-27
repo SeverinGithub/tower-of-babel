@@ -111,6 +111,8 @@ export type GameEvent =
   | { type: 'finished' };
 
 export interface Game {
+  /** Nur in der Admin-Welt: Freischaltungen gelten nicht. Steht nicht im Spielstand. */
+  unlockAll?: boolean;
   seed: number;
   time: number;
   shekel: number;

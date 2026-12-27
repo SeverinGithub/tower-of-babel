@@ -1,6 +1,8 @@
 import './style.css';
 import { blockValue, type ItemKind, type MachineKind } from '../data/balance';
-import { items, num, st, t } from '../i18n/de';
+import { adminSheet, type AdminCallbacks } from './admin';
+import type { AdminOptions } from '../admin';
+import { ad, items, num, st, t } from '../i18n/de';
 import { goldLimit } from '../sim/stations';
 import { BLOCK_HEIGHT } from '../sim/blueprint';
 import { carryLimit, clayLimit, price } from '../sim/commands';
@@ -47,7 +49,7 @@ export interface CoopInfo {
 }
 
 /** Was Haupt- und Pausenmenü anzeigen. */
-export interface MenuInfo { main: boolean; hasSave: boolean; volume: number; look: number; coop: () => CoopInfo }
+export interface MenuInfo { main: boolean; hasSave: boolean; volume: number; look: number; coop: () => CoopInfo; world?: { text: string; go: () => void } }
 
 const duration = (seconds: number) => {
   const min = Math.floor(seconds / 60);
@@ -75,6 +77,8 @@ export class Ui {
   /** Kleine Bilder der Gebäude, erst beim ersten Öffnen des Baumenüs gezeichnet. */
   icons: () => Map<string, string> = () => new Map();
   private lastMoney = -1;
+  /** In der Admin-Welt steht statt der Summe ein Unendlich-Zeichen. */
+  endless = false;
   /** Unterseite im Menü offen: zurück zur ersten Seite. */
   private backToMenu: (() => void) | null = null;
   /** Zeichnet die offene Koop-Seite neu, wenn jemand kommt oder geht. */
@@ -107,7 +111,8 @@ export class Ui {
       ? t.layerDone(tower.blueprint.layers, tower.blueprint.layers * BLOCK_HEIGHT)
       : t.layer(tower.activeLayer + 1, tower.blueprint.layers, tower.activeCount, size, blockValue(tower.activeLayer), tower.activeLayer * BLOCK_HEIGHT));
     bars[1].style.width = `${size ? (tower.activeCount / size) * 100 : 100}%`;
-    if (g.shekel !== this.lastMoney) {
+    if (this.endless) { this.lastMoney = -1; this.set(this.money.querySelector('b')!, '∞'); }
+    else if (g.shekel !== this.lastMoney) {
       if (g.shekel > this.lastMoney && this.lastMoney >= 0 && !this.money.classList.contains('pulse')) {
         this.money.classList.add('pulse');
         setTimeout(() => this.money.classList.remove('pulse'), 190);
@@ -227,6 +232,7 @@ export class Ui {
       nav.append(this.button(t.coop.title, coop), this.button(t.settings, settings), this.button(t.controls, keys));
       if (info.coop().role === 'guest') nav.append(this.button(t.coop.leave, () => this.cb.leave()));
       else if (!info.main) nav.append(this.button(t.mainMenu, () => this.cb.mainMenu()));
+      if (info.main && info.world) nav.append(this.button(info.world.text, info.world.go));
       sheet.append(nav);
       nav.querySelector('button')!.focus();
     };
@@ -345,6 +351,14 @@ export class Ui {
     if (at >= 0) this.recent.splice(at, 1);
     this.recent.unshift(kind);
     this.recent.length = Math.min(this.recent.length, 6);
+  }
+
+  /** Zeigt unten links, wie das Panel aufgeht. */
+  enableAdmin() { this.hud.append(el('div', 'panel adminkey', `<kbd>P</kbd> ${ad.key}`)); }
+
+  showAdmin(o: AdminOptions, speed: number, cb: AdminCallbacks) {
+    this.open(adminSheet(o, speed, cb));
+    this.overlay!.onclick = (ev) => { if (ev.target === this.overlay) cb.close(); };
   }
 
   showShop(g: Game) {
